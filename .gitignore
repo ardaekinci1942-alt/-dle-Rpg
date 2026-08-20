@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.vite/
+*.local
+.DS_Store
+__pycache__/
+*.pyc
+ios/App/Pods/
+android/.gradle/
+android/app/build/
