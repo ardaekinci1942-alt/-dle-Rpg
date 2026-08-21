@@ -169,6 +169,20 @@ export function emptyEquipment(): Record<EquipSlot, Item | null> {
   return out;
 }
 
+/**
+ * The sword the hero starts with.
+ *
+ * A character with an empty weapon slot swings a bare hand, and on screen that
+ * reads as the hero waving at the wolf rather than attacking it - the first
+ * fight is the worst possible place to be unclear about what is happening.
+ * Built as a literal rather than rolled, because `rollItem` lives in the loot
+ * module and the loot module reads this one; an empty `rolls` record already
+ * means 'the middle of every band', which is exactly what a starter should be.
+ */
+function starterWeapon(): Item {
+  return { uid: 'i0', base: 'sword', rarity: 'common', ilvl: 1, rolls: {}, affixes: [], plus: 0 };
+}
+
 export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
   const now = Date.now();
   const seed = freshSeed();
@@ -176,7 +190,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
     version: SAVE_VERSION,
     seed,
     rngState: seed,
-    itemCounter: 0,
+    // 'i0' is spoken for by the starting sword.
+    itemCounter: 1,
 
     createdAt: now,
     lastSeen: now,
@@ -184,7 +199,7 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
 
     hero: { name, level: 1, xp: 0, hp: 0, talentPoints: 1, talents: {} },
     buffs: [],
-    equipment: emptyEquipment(),
+    equipment: { ...emptyEquipment(), weapon: starterWeapon() },
     inventory: [],
     gold: 25,
     shards: 0,

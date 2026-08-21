@@ -21,7 +21,7 @@ import { type EnemyDef, TRAIT_EFFECTS, bossOfZone, enemiesOfZone } from '../data
 import {
   ZONE_BY_ID, type ZoneDef, ZONES, enemyLevel, isRunComplete, levelScale, powerCurve, zoneIndex,
 } from '../data/zones';
-import { TALENT_BY_ID, talentCooldown, talentScale } from '../data/skills';
+import { type SpellElement, TALENT_BY_ID, talentCooldown, talentScale } from '../data/skills';
 import {
   BASE_BY_ID, type EquipSlot, type Item, RARITY_INDEX, itemScore, sellValue,
 } from '../data/items';
@@ -68,6 +68,11 @@ const TRAVEL_MS = 900;
 /** How long a burn, chill or shock lasts. */
 const AILMENT_MS = 4000;
 
+/** How each spell element reads in the damage numbers. */
+const SPELL_FLAVOR: Record<SpellElement, DamageFlavor> = {
+  fire: 'burn', cold: 'frost', lightning: 'shock', arcane: 'shock',
+};
+
 export interface Ailments {
   /** Remaining burn damage per second, and time left. */
   burn: number;
@@ -96,13 +101,14 @@ export interface EnemyInstance {
   slot: number;
 }
 
-export type DamageFlavor = 'hit' | 'crit' | 'double' | 'execute' | 'burn' | 'shock' | 'bleed' | 'thorns';
+export type DamageFlavor =
+  | 'hit' | 'crit' | 'double' | 'execute' | 'burn' | 'frost' | 'shock' | 'bleed' | 'thorns';
 
 export type CombatEvent =
   | { t: 'heroHit'; damage: number; flavor: DamageFlavor; killed: boolean; slot: number }
   | { t: 'enemyHit'; damage: number; dodged: boolean; blocked: boolean; slot: number }
   | { t: 'skill'; id: string; damage: number; heal: number }
-  | { t: 'kill'; enemyId: string; boss: boolean; drop: Drop }
+  | { t: 'kill'; enemyId: string; boss: boolean; drop: Drop; slot: number }
   | { t: 'spawn'; enemyIds: string[]; boss: boolean }
   | { t: 'heroDeath' }
   | { t: 'revive' }
@@ -404,7 +410,7 @@ export class Simulation {
       target.ailments.chill = clamp(0.10 + d.coldDamage / (d.attack + 1) * 0.4, 0, 0.45);
       target.ailments.chillMs = AILMENT_MS;
       this.hit(target, this.mitigate(d.coldDamage, target.armor, target.level, d.armorPen),
-               d, events, 'hit');
+               d, events, 'frost');
     }
     if (d.lightningDamage > 0) {
       const arc = this.mitigate(d.lightningDamage * 0.7, target.armor, target.level, d.armorPen);
@@ -533,7 +539,23 @@ export class Simulation {
         events.push({ t: 'skill', id, damage: Math.round(raw), heal: 0 });
         // Spells bypass half of enemy armour, which is what keeps an Arcana
         // build viable against the armoured late-game rosters.
-        this.hitAll(raw, d, events, 'shock', Math.max(0.5, d.armorPen), 0.55);
+        const struck = [...this.enemies];
+        this.hitAll(raw, d, events, SPELL_FLAVOR[effect.element],
+                    Math.max(0.5, d.armorPen), 0.55);
+        this.applySpellElement(struck, effect.element, raw);
+        break;
+      }
+      case 'nova': {
+        if (!this.enemies.length) return;
+        // A nova trades the focused hit for reaching the whole pack at full
+        // strength - the answer to three enemies, where the bolt is the answer
+        // to one large one.
+        const raw = d.spellPower * effect.spellMult * scale;
+        events.push({ t: 'skill', id, damage: Math.round(raw), heal: 0 });
+        const struck = [...this.enemies];
+        this.hitAll(raw, d, events, SPELL_FLAVOR[effect.element],
+                    Math.max(0.5, d.armorPen), 1);
+        this.applySpellElement(struck, effect.element, raw);
         break;
       }
       case 'heal': {
@@ -556,6 +578,30 @@ export class Simulation {
         this.invalidate();
         events.push({ t: 'skill', id, damage: 0, heal: 0 });
         break;
+      }
+    }
+  }
+
+  /**
+   * The rider a spell leaves behind on everything it hit.
+   *
+   * Deliberately the same two ailments the weapon elements use, at the same
+   * strengths, so a fire build reads as one thing whether the fire comes off a
+   * sword or out of a hand. Lightning's reach is the nova itself, so it leaves
+   * nothing extra behind.
+   */
+  private applySpellElement(targets: EnemyInstance[], element: SpellElement, raw: number): void {
+    if (element === 'fire') {
+      for (const enemy of targets) {
+        if (enemy.hp <= 0) continue;
+        enemy.ailments.burn = Math.max(enemy.ailments.burn, raw * 0.18);
+        enemy.ailments.burnMs = AILMENT_MS;
+      }
+    } else if (element === 'cold') {
+      for (const enemy of targets) {
+        if (enemy.hp <= 0) continue;
+        enemy.ailments.chill = Math.max(enemy.ailments.chill, 0.25);
+        enemy.ailments.chillMs = AILMENT_MS;
       }
     }
   }
@@ -584,7 +630,9 @@ export class Simulation {
     this.grantXp(drop.xp, events);
     for (const item of drop.items) this.acquire(item, events);
 
-    events.push({ t: 'kill', enemyId: enemy.def.id, boss: enemy.boss, drop });
+    // The slot rides along so the renderer can float the gold and the
+    // experience over the body rather than in the middle of the stage.
+    events.push({ t: 'kill', enemyId: enemy.def.id, boss: enemy.boss, drop, slot: enemy.slot });
 
     if (enemy.boss) {
       progress.bossKills++;

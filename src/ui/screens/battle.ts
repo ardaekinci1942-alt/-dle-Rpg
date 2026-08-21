@@ -102,6 +102,7 @@ export class BattleScreen {
     this.stage.options = {
       reducedMotion: this.game.state.settings.reducedMotion,
       showDamageNumbers: this.game.state.settings.showDamageNumbers,
+      showRewardText: this.game.state.settings.showRewardText,
     };
   }
 
@@ -134,7 +135,7 @@ export class BattleScreen {
 
   private onTick(events: CombatEvent[]): void {
     const snapshot = this.game.sim.snapshot();
-    this.stage.push(events, snapshot);
+    this.stage.push(events, snapshot, heroWeaponArt(this.game.state));
 
     for (const event of events) {
       switch (event.t) {

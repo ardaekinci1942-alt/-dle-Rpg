@@ -12,10 +12,13 @@
  * hundred, and it reads better than a two-frame loop anyway.
  */
 
-import { clamp, lerp } from '../core/format';
+import { clamp, fmt, lerp } from '../core/format';
 import type { CombatEvent, CombatSnapshot, DamageFlavor } from '../game/combat';
 import { MAX_PACK } from '../game/combat';
 import { ZONE_BY_ID, ZONES } from '../data/zones';
+import { TALENT_BY_ID } from '../data/skills';
+import { itemName } from '../game/naming';
+import { tKey } from '../i18n';
 import { Animator, FRAME_SIZE, frameRect } from './anim';
 import { getImage, sprite, zoneBand } from './assets';
 
@@ -38,6 +41,11 @@ const RARITY_GLOW: Record<string, string> = {
   epic: '#b06ef2', legendary: '#f0a13a', mythic: '#ff4d6d',
 };
 
+/** Colour per spell element, so a firebolt is never mistaken for a frost one. */
+const ELEMENT_COLOR: Record<string, string> = {
+  fire: '#ff8a3c', cold: '#8fd8ff', lightning: '#c89aff', arcane: '#b06ef2',
+};
+
 /** Colour per damage flavour. Reading the fight at a glance is the point. */
 const FLAVOR_COLOR: Record<DamageFlavor, string> = {
   hit: '#ffffff',
@@ -45,6 +53,7 @@ const FLAVOR_COLOR: Record<DamageFlavor, string> = {
   double: '#a8e8ff',
   execute: '#ff4d6d',
   burn: '#ff8a3c',
+  frost: '#8fd8ff',
   shock: '#c89aff',
   bleed: '#e0576f',
   thorns: '#9aa4b2',
@@ -53,6 +62,22 @@ const FLAVOR_COLOR: Record<DamageFlavor, string> = {
 interface FloatingNumber {
   x: number; y: number; text: string; color: string;
   age: number; life: number; scale: number;
+}
+
+/**
+ * A projectile in flight.
+ *
+ * An arrow that appears in the enemy the instant the bow is drawn is the same
+ * as no arrow at all, so a shot carries its own travel time and the impact it
+ * causes is held back until it lands.
+ */
+interface Shot {
+  x0: number; y0: number; x1: number; y1: number;
+  age: number; life: number;
+  color: string;
+  kind: 'arrow' | 'orb';
+  /** Height of the ballistic hop, in logical pixels. Zero for a straight line. */
+  hop: number;
 }
 
 interface Particle {
@@ -90,6 +115,24 @@ interface SlotFx {
 export interface StageOptions {
   reducedMotion: boolean;
   showDamageNumbers: boolean;
+  /** Gold, experience and drop names floating off a kill. */
+  showRewardText: boolean;
+}
+
+/**
+ * How a swing reads on screen, decided by what is in the hero's hand.
+ *
+ * A bow that swings like a sword is the single most confusing thing an
+ * auto-battler can draw, and an empty hand is nearly as bad - hence the fist,
+ * which at least looks deliberate.
+ */
+type AttackShape = 'melee' | 'arrow' | 'orb' | 'fist';
+
+function attackShape(art: string | null): AttackShape {
+  if (!art) return 'fist';
+  if (art === 'bow') return 'arrow';
+  if (art === 'staff') return 'orb';
+  return 'melee';
 }
 
 function newSlot(): SlotFx {
@@ -104,6 +147,9 @@ export class BattleStage {
   private h = 180;
 
   private numbers: FloatingNumber[] = [];
+  private shots: Shot[] = [];
+  /** Impacts waiting on a projectile to arrive. */
+  private delayed: { left: number; run: () => void }[] = [];
   private particles: Particle[] = [];
   private effects: Effect[] = [];
   private slots: SlotFx[] = Array.from({ length: MAX_PACK }, newSlot);
@@ -116,7 +162,9 @@ export class BattleStage {
   private flashScreen = 0;
   private observer: ResizeObserver | null = null;
 
-  options: StageOptions = { reducedMotion: false, showDamageNumbers: true };
+  options: StageOptions = {
+    reducedMotion: false, showDamageNumbers: true, showRewardText: true,
+  };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -177,10 +225,16 @@ export class BattleStage {
     };
   }
 
+  /** Where the hero's hand is, which is where a shot leaves from. */
+  private handPoint(): { x: number; y: number } {
+    return { x: this.heroX + 17, y: this.groundY - 46 };
+  }
+
   /** Converts combat events into the animation and effects that represent them. */
-  push(events: CombatEvent[], snapshot: CombatSnapshot): void {
+  push(events: CombatEvent[], snapshot: CombatSnapshot, weaponArt: string | null = null): void {
     const heroX = this.heroX;
     const groundY = this.groundY;
+    const shape = attackShape(weaponArt);
 
     for (const event of events) {
       switch (event.t) {
@@ -189,31 +243,17 @@ export class BattleStage {
           const fx = this.slots[clamp(event.slot, 0, MAX_PACK - 1)];
           const swung = event.flavor === 'hit' || event.flavor === 'crit'
             || event.flavor === 'double' || event.flavor === 'execute';
+          const color = FLAVOR_COLOR[event.flavor];
+          let delay = 0;
 
           if (swung) {
             this.hero.play('attack', true);
-            this.arc(heroX + 34, groundY - 44, FLAVOR_COLOR[event.flavor], 1);
+            delay = this.launch(shape, place.x, place.y - 34, color);
           }
-          if (event.damage > 0) {
-            if (fx.alive) fx.anim.play('hurt', true);
-            const big = event.flavor === 'crit' || event.flavor === 'execute';
-            this.number(place.x, place.y - 58, event.damage.toLocaleString(),
-              FLAVOR_COLOR[event.flavor], big ? 1.6 : 1);
-            this.ring(place.x, place.y - 34, FLAVOR_COLOR[event.flavor], big ? 26 : 15);
-            this.burst(place.x, place.y - 34, FLAVOR_COLOR[event.flavor], big ? 16 : 6);
-            if (big) {
-              this.shake = 1;
-              this.flashScreen = event.flavor === 'execute' ? 0.5 : 0.28;
-            }
-          } else {
-            this.number(place.x, place.y - 58, '·', '#9aa4b2', 0.9);
-          }
-          if (event.killed) {
-            fx.alive = false;
-            fx.anim.play('die', true);
-            this.burst(place.x, place.y - 32, FLAVOR_COLOR[event.flavor], 20);
-            this.ring(place.x, place.y - 30, '#ffffff', 34);
-          }
+
+          const land = () => this.landHit(event.damage, event.flavor, event.killed, place, fx);
+          if (delay > 0) this.schedule(delay, land);
+          else land();
           break;
         }
 
@@ -234,18 +274,7 @@ export class BattleStage {
         }
 
         case 'skill':
-          if (event.heal > 0) {
-            this.number(heroX, groundY - 72, `+${event.heal.toLocaleString()}`, '#5fd17a', 1.2);
-            this.ring(heroX, groundY - 40, '#5fd17a', 30);
-            this.burst(heroX, groundY - 36, '#5fd17a', 12);
-          } else if (event.damage > 0) {
-            this.hero.play('attack', true);
-            this.arc(heroX + 34, groundY - 44, '#b06ef2', 1);
-            for (const enemy of snapshot.enemies) {
-              const place = this.slotPlacement(enemy.slot);
-              this.shockwave(place.x, place.y - 34, '#b06ef2');
-            }
-          }
+          this.castFx(event, snapshot);
           break;
 
         case 'lifesteal':
@@ -259,9 +288,27 @@ export class BattleStage {
           this.flashScreen = 0.4;
           break;
 
+        case 'kill': {
+          // What the kill was worth, over the body that paid it. Small, brief,
+          // and two lines apart so a fast fight does not stack them into mush.
+          const place = this.slotPlacement(event.slot);
+          if (event.drop.gold > 0) {
+            this.reward(place.x - 12, place.y - 46, `+${fmt(event.drop.gold, 0)}`, '#e8b64c', 1);
+          }
+          if (event.drop.xp > 0) {
+            this.reward(place.x + 16, place.y - 38, `+${fmt(event.drop.xp, 0)} XP`, '#7fa8f0', 0.85);
+          }
+          break;
+        }
+
         case 'loot':
           if (!event.autoSold) {
-            this.beam(this.slotPlacement(0).x, groundY, RARITY_GLOW[event.item.rarity] ?? '#ffffff');
+            const color = RARITY_GLOW[event.item.rarity] ?? '#ffffff';
+            this.beam(this.slotPlacement(0).x, groundY, color);
+            // The grade is the part worth reading from across the room, so it
+            // goes above the name rather than after it.
+            this.reward(heroX + 46, groundY - 78, tKey(`rarity.${event.item.rarity}`), color, 0.85);
+            this.reward(heroX + 46, groundY - 68, itemName(event.item), color, 1);
           }
           break;
 
@@ -307,13 +354,180 @@ export class BattleStage {
     this.travel = snapshot.enemies.length === 0 && !snapshot.dead ? 1 : 0;
   }
 
+  /**
+   * The visible half of one landed hit.
+   *
+   * Split out of `push` because a shot has to be able to run it later: the
+   * number, the ring and the death all belong to the moment of contact, not
+   * the moment the string was released.
+   */
+  private landHit(damage: number, flavor: DamageFlavor, killed: boolean,
+                  place: { x: number; y: number }, fx: SlotFx): void {
+    const color = FLAVOR_COLOR[flavor];
+    if (damage > 0) {
+      if (fx.alive) fx.anim.play('hurt', true);
+      const big = flavor === 'crit' || flavor === 'execute';
+      this.number(place.x, place.y - 58, damage.toLocaleString(), color, big ? 1.6 : 1);
+      this.ring(place.x, place.y - 34, color, big ? 26 : 15);
+      this.burst(place.x, place.y - 34, color, big ? 16 : 6);
+      if (big) {
+        this.shake = 1;
+        this.flashScreen = flavor === 'execute' ? 0.5 : 0.28;
+      }
+    } else {
+      this.number(place.x, place.y - 58, '·', '#9aa4b2', 0.9);
+    }
+    if (killed) {
+      fx.alive = false;
+      fx.anim.play('die', true);
+      this.burst(place.x, place.y - 32, color, 20);
+      this.ring(place.x, place.y - 30, '#ffffff', 34);
+    }
+  }
+
+  /**
+   * Fires whatever the hero is holding at a target, and reports the flight
+   * time so the caller can hold the impact back until it arrives.
+   */
+  private launch(shape: AttackShape, tx: number, ty: number, color: string): number {
+    const hand = this.handPoint();
+    if (shape === 'melee') {
+      this.arc(this.heroX + 34, this.groundY - 44, color, 1);
+      return 0;
+    }
+    if (shape === 'fist') {
+      // No weapon: a short jab and a knuckle flash, so at least it reads as a
+      // punch rather than a wave.
+      this.arc(this.heroX + 26, this.groundY - 46, color, 1);
+      this.ring(this.heroX + 30, this.groundY - 46, color, 9);
+      return 0;
+    }
+    return this.shoot(shape === 'arrow' ? 'arrow' : 'orb', hand.x, hand.y, tx, ty, color);
+  }
+
+  /** The visuals for one cast, by what the ability actually does. */
+  private castFx(event: { id: string; damage: number; heal: number },
+                 snapshot: CombatSnapshot): void {
+    const heroX = this.heroX;
+    const groundY = this.groundY;
+    const def = TALENT_BY_ID[event.id];
+    const effect = def?.effect;
+
+    if (event.heal > 0) {
+      this.number(heroX, groundY - 72, `+${event.heal.toLocaleString()}`, '#5fd17a', 1.2);
+      this.ring(heroX, groundY - 40, '#5fd17a', 30);
+      this.burst(heroX, groundY - 36, '#5fd17a', 12);
+      return;
+    }
+    if (!effect) return;
+
+    if (effect.type === 'buff') {
+      this.ring(heroX, groundY - 40, '#ffd45c', 44);
+      this.burst(heroX, groundY - 40, '#ffd45c', 18);
+      return;
+    }
+    if (event.damage <= 0) return;
+
+    const color = effect.type === 'bolt' || effect.type === 'nova'
+      ? ELEMENT_COLOR[effect.element]
+      : '#ffd45c';
+
+    if (effect.type === 'strike' || effect.type === 'cleave') {
+      this.hero.play('attack', true);
+      this.arc(heroX + 34, groundY - 44, color, 1);
+      if (effect.type === 'cleave') {
+        for (const enemy of snapshot.enemies) {
+          const place = this.slotPlacement(enemy.slot);
+          this.arc(place.x, place.y - 40, color, -1);
+        }
+      }
+      return;
+    }
+
+    // A spell: the hero casts, and something visibly travels.
+    this.hero.play('attack', true);
+    const hand = this.handPoint();
+    this.ring(hand.x, hand.y, color, 16);
+
+    if (effect.type === 'nova') {
+      // A nova leaves the caster in every direction at once.
+      this.shockwave(heroX, groundY - 34, color);
+      for (const enemy of snapshot.enemies) {
+        const place = this.slotPlacement(enemy.slot);
+        const delay = this.shoot('orb', hand.x, hand.y, place.x, place.y - 34, color);
+        this.schedule(delay, () => {
+          this.shockwave(place.x, place.y - 34, color);
+          this.burst(place.x, place.y - 34, color, 10);
+        });
+      }
+      return;
+    }
+
+    const front = snapshot.enemies[0];
+    const place = this.slotPlacement(front ? front.slot : 0);
+    const delay = this.shoot('orb', hand.x, hand.y, place.x, place.y - 34, color);
+    this.schedule(delay, () => {
+      this.ring(place.x, place.y - 34, color, 30);
+      this.burst(place.x, place.y - 34, color, 16);
+    });
+  }
+
+  /**
+   * Sends a projectile and returns its flight time in seconds.
+   *
+   * Under reduced motion nothing is drawn and the flight time is zero, so the
+   * hit lands the instant it is dealt - the setting exists to stop things
+   * moving across the screen, not to add latency to the numbers.
+   */
+  private shoot(kind: Shot['kind'], x0: number, y0: number, x1: number, y1: number,
+                color: string): number {
+    if (this.options.reducedMotion) return 0;
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const life = clamp(dist / 620, 0.07, 0.26);
+    if (this.shots.length > 40) this.shots.shift();
+    this.shots.push({
+      x0, y0, x1, y1, age: 0, life, color, kind,
+      hop: kind === 'arrow' ? 10 : 4,
+    });
+    return life;
+  }
+
+  /**
+   * Runs `fn` after `delay` seconds of stage time.
+   *
+   * The queue is capped and overflow fires immediately rather than being
+   * dropped: at a thousand times speed the events arrive faster than any
+   * projectile could cross the stage, and a lost impact would mean an enemy
+   * that never visibly dies.
+   */
+  private schedule(delay: number, run: () => void): void {
+    if (this.delayed.length > 64) this.delayed.shift()?.run();
+    this.delayed.push({ left: delay, run });
+  }
+
   private number(x: number, y: number, text: string, color: string, scale: number): void {
     if (!this.options.showDamageNumbers) return;
+    this.label(x + (Math.random() * 18 - 9), y, text, color, scale);
+  }
+
+  /**
+   * What a kill paid out, or what dropped from it.
+   *
+   * Behind its own setting and never jittered: damage numbers are a texture
+   * and can scatter, but a player reading how much gold a wolf was worth is
+   * reading, and a column that jumps sideways is unreadable.
+   */
+  private reward(x: number, y: number, text: string, color: string, scale: number): void {
+    if (!this.options.showRewardText) return;
+    this.label(x, y, text, color, scale);
+  }
+
+  private label(x: number, y: number, text: string, color: string, scale: number): void {
     // Cap the pool: a fast character can otherwise queue hundreds of labels a
     // second and spend the whole frame budget on text.
     if (this.numbers.length > 44) this.numbers.shift();
     this.numbers.push({
-      x: x + (Math.random() * 18 - 9), y, text, color,
+      x, y, text, color,
       age: 0, life: 0.9 + scale * 0.2, scale,
     });
   }
@@ -369,6 +583,7 @@ export class BattleStage {
 
     this.shake = decay(this.shake, 5);
     this.flashScreen = decay(this.flashScreen, 3.2);
+    this.runDelayed(dt);
 
     // The world only slides past while the hero is actually walking, so the
     // parallax means something instead of being ambient wallpaper.
@@ -398,6 +613,7 @@ export class BattleStage {
     for (let i = MAX_PACK - 1; i >= 0; i--) this.drawEnemy(i, motion);
     this.drawHero(heroTier, weaponArt);
     this.drawEffects(dt, 'over');
+    this.drawShots(dt);
     this.drawParticles(dt);
     this.drawNumbers(dt);
 
@@ -564,6 +780,74 @@ export class BattleStage {
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
       ctx.restore();
     }
+  }
+
+  /** Fires everything whose flight time has run out. */
+  private runDelayed(dt: number): void {
+    if (!this.delayed.length) return;
+    const due: (() => void)[] = [];
+    const still: { left: number; run: () => void }[] = [];
+    for (const item of this.delayed) {
+      item.left -= dt;
+      if (item.left <= 0) due.push(item.run);
+      else still.push(item);
+    }
+    this.delayed = still;
+    for (const run of due) run();
+  }
+
+  /**
+   * Arrows and spell orbs in flight.
+   *
+   * An arrow is drawn along its own heading so it points where it is going;
+   * an orb is a bright core with a short tail behind it. Both hop slightly,
+   * which is what stops a straight line from reading as a laser.
+   */
+  private drawShots(dt: number): void {
+    const ctx = this.ctx;
+    for (const shot of this.shots) shot.age += dt;
+    this.shots = this.shots.filter((shot) => shot.age < shot.life);
+
+    for (const shot of this.shots) {
+      const t = clamp(shot.age / shot.life, 0, 1);
+      const x = lerp(shot.x0, shot.x1, t);
+      const y = lerp(shot.y0, shot.y1, t) - Math.sin(Math.PI * t) * shot.hop;
+      // A step back along the path gives the heading and the tail at once.
+      const back = Math.max(0, t - 0.14);
+      const px = lerp(shot.x0, shot.x1, back);
+      const py = lerp(shot.y0, shot.y1, back) - Math.sin(Math.PI * back) * shot.hop;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = shot.color;
+      ctx.fillStyle = shot.color;
+
+      if (shot.kind === 'arrow') {
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe9c0';
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+      } else {
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawParticles(dt: number): void {

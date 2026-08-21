@@ -12,11 +12,21 @@ import type { StatKey } from './stats';
 
 export type TalentKind = 'passive' | 'active';
 
+/**
+ * The element a spell carries.
+ *
+ * Not decoration: fire leaves a burn, cold slows what it hits, lightning
+ * reaches the whole pack. It is also what the renderer colours the projectile
+ * by, so what a spell does and what it looks like cannot drift apart.
+ */
+export type SpellElement = 'fire' | 'cold' | 'lightning' | 'arcane';
+
 /** What an active ability does when it fires. */
 export type ActiveEffect =
   | { type: 'strike'; damageMult: number }        // one big weapon hit
   | { type: 'cleave'; damageMult: number }        // weapon hit + bleed over time
-  | { type: 'bolt'; spellMult: number }           // spell hit, ignores armour
+  | { type: 'bolt'; spellMult: number; element: SpellElement }   // focused spell
+  | { type: 'nova'; spellMult: number; element: SpellElement }   // spell on the whole pack
   | { type: 'heal'; healPct: number }             // restore % of max hp
   | { type: 'buff'; stats: Partial<Record<StatKey, number>>; durationMs: number };
 
@@ -179,7 +189,25 @@ export const TALENTS: TalentDef[] = [
     id: 'arcane_bolt', kind: 'active', branch: 'arcana', label: 'talent.arcaneBolt',
     description: 'talent.arcaneBolt.desc', icon: 'staff', levelReq: 8, maxRank: 20, costPerRank: 2,
     cooldown: 10, cooldownPerRank: 0.02, scalePerRank: 0.2,
-    effect: { type: 'bolt', spellMult: 3.0 },
+    effect: { type: 'bolt', spellMult: 3.0, element: 'arcane' },
+  },
+  {
+    id: 'firebolt', kind: 'active', branch: 'arcana', label: 'talent.firebolt',
+    description: 'talent.firebolt.desc', icon: 'tome', levelReq: 12, maxRank: 20,
+    costPerRank: 2, cooldown: 9, cooldownPerRank: 0.02, scalePerRank: 0.18,
+    effect: { type: 'bolt', spellMult: 2.4, element: 'fire' },
+  },
+  {
+    id: 'frost_nova', kind: 'active', branch: 'arcana', label: 'talent.frostNova',
+    description: 'talent.frostNova.desc', icon: 'orb', levelReq: 20, maxRank: 20,
+    costPerRank: 2, cooldown: 16, cooldownPerRank: 0.02, scalePerRank: 0.16,
+    effect: { type: 'nova', spellMult: 1.9, element: 'cold' },
+  },
+  {
+    id: 'chain_lightning', kind: 'active', branch: 'arcana', label: 'talent.chainLightning',
+    description: 'talent.chainLightning.desc', icon: 'shard', levelReq: 28, maxRank: 20,
+    costPerRank: 3, cooldown: 14, cooldownPerRank: 0.02, scalePerRank: 0.18,
+    effect: { type: 'nova', spellMult: 2.2, element: 'lightning' },
   },
   {
     id: 'second_wind', kind: 'active', branch: 'bulwark', label: 'talent.secondWind',
