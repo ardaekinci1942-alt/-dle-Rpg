@@ -124,9 +124,13 @@ export class SettingsScreen {
           ),
         ),
         this.toggle(t('settings.damageNumbers'), s.showDamageNumbers, (v) => { s.showDamageNumbers = v; }),
+        this.toggle(t('settings.rewardText'), s.showRewardText, (v) => { s.showRewardText = v; }),
         this.toggle(t('settings.reducedMotion'), s.reducedMotion, (v) => { s.reducedMotion = v; }),
         this.toggle(t('settings.sfx'), s.sfx, (v) => { s.sfx = v; }),
         this.toggle(t('settings.music'), s.music, (v) => { s.music = v; }),
+        // The one switch that brings the developer drawer back after its close
+        // button has put it away.
+        this.toggle(t('settings.devMode'), s.devMode, (v) => { s.devMode = v; }),
       ),
 
       // -- save data ------------------------------------------------------

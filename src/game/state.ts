@@ -85,6 +85,16 @@ export interface SettingsState {
   autoTravel: boolean;
   reducedMotion: boolean;
   showDamageNumbers: boolean;
+  /** Small floating text for gold, experience and drops on every kill. */
+  showRewardText: boolean;
+  /**
+   * Developer panel: speed control and direct state edits.
+   *
+   * On during development and persisted, so a testing session survives a
+   * reload. Closing the panel switches it off, which is how it goes away for
+   * a release build - there is one flag to flip here and no other trace.
+   */
+  devMode: boolean;
 }
 
 export interface LifetimeStats {
@@ -209,6 +219,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
       autoTravel: true,
       reducedMotion: false,
       showDamageNumbers: true,
+      showRewardText: true,
+      devMode: true,
     },
     lifetime: {
       totalGold: 0, goldSpent: 0, totalXp: 0, itemsFound: 0, itemsSold: 0,

@@ -801,3 +801,110 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   font-size: 13.5px;
 }
+
+/* ==========================================================================
+   developer panel
+   --------------------------------------------------------------------------
+   A drawer over the game rather than a tab, so the battle stage stays visible
+   while the speed is changed - the whole point is watching what a cheat did.
+   Sits under the modal layer: a story card or a confirm still takes priority.
+   ========================================================================== */
+.dev-launcher {
+  position: fixed;
+  right: 12px;
+  bottom: calc(74px + var(--safe-bottom));
+  width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; line-height: 1;
+  border-radius: 50%;
+  background: rgba(23,18,38,0.94);
+  border: 1px solid var(--line);
+  color: var(--gold);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+  z-index: 34;
+}
+.dev-launcher:hover { filter: brightness(1.2); }
+.dev-launcher.active { border-color: var(--gold); background: var(--panel-3); }
+.dev-launcher.hidden { display: none; }
+
+.dev-panel {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  width: min(330px, 88vw);
+  display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  background: linear-gradient(200deg, #1b1530, #100c1e);
+  border-left: 1px solid var(--line);
+  box-shadow: -14px 0 40px rgba(0,0,0,0.55);
+  transform: translateX(100%);
+  transition: transform 160ms ease-out;
+  z-index: 35;
+}
+.dev-panel.open { transform: none; }
+
+.dev-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.dev-title {
+  font-size: 11px; font-weight: 700;
+  letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--gold);
+}
+
+.dev-tabs {
+  display: flex; gap: 5px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.dev-tabs .chip { flex: 1 1 0; justify-content: center; text-align: center; padding: 5px 4px; }
+
+.dev-readout {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+}
+.dev-stat {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 2px;
+  background: var(--panel);
+  font-size: 11px;
+}
+.dev-stat .num { font-size: 13px; font-weight: 700; color: var(--text); }
+.dev-stat.warn .num { color: var(--gold); }
+
+.dev-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 11px;
+  display: flex; flex-direction: column; gap: 11px;
+}
+.dev-group {
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+}
+.dev-group-title {
+  font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+}
+.dev-group .btn { font-size: 12px; padding: 5px 8px; min-height: 28px; }
+.dev-group .chip { font-size: 11.5px; padding: 4px 8px; }
+.dev-group .row { padding: 4px 0; }
+
+.dev-foot {
+  padding: 9px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.warn { color: var(--gold); }
+
+@media (min-width: 900px) {
+  .dev-launcher { bottom: 16px; }
+}

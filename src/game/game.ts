@@ -33,6 +33,28 @@ const AUTOSAVE_MS = 10_000;
  */
 const MAX_CATCHUP_MS = 5_000;
 
+/**
+ * Hard ceiling on simulation ticks per frame.
+ *
+ * At 1000x the accumulator asks for 1,000 ticks every 16ms - 60,000 a second -
+ * and running them all in one frame stalls the browser rather than speeding
+ * the game up. Capping the budget converts an impossible request into "as fast
+ * as this machine can actually go", which is what a speed control is for.
+ */
+const MAX_TICKS_PER_FRAME = 2_500;
+
+/** Live numbers the developer panel reads; never used by the game itself. */
+export interface Telemetry {
+  /** Simulation ticks actually executed in the last second. */
+  ticksPerSecond: number;
+  /** Rendered frames in the last second. */
+  fps: number;
+  killsPerMinute: number;
+  goldPerMinute: number;
+  /** True when the requested speed exceeds what the frame budget allows. */
+  throttled: boolean;
+}
+
 export interface GameEvents {
   /** Fired every simulation tick batch, with everything that happened. */
   tick: { events: CombatEvent[]; dt: number };
@@ -55,6 +77,18 @@ export class Game {
   private lastFrame = 0;
   private sinceSave = 0;
   private running = false;
+
+  /**
+   * Simulation speed multiplier. 1 is real time; the developer panel raises it
+   * to compress hours of balance testing into seconds.
+   */
+  speed = 1;
+  paused = false;
+
+  private telemetry: Telemetry = {
+    ticksPerSecond: 0, fps: 0, killsPerMinute: 0, goldPerMinute: 0, throttled: false,
+  };
+  private window = { since: 0, ticks: 0, frames: 0, kills: 0, gold: 0 };
   /**
    * Writes are refused until the player has actually entered a run.
    *
@@ -135,20 +169,36 @@ export class Game {
   private step(time: number): void {
     const dt = Math.min(time - this.lastFrame, MAX_CATCHUP_MS);
     this.lastFrame = time;
-    this.accumulator += dt;
+    this.accumulator += this.paused ? 0 : dt * this.speed;
+
+    const before = { kills: this.state.progress.totalKills, gold: this.state.lifetime.totalGold };
 
     const events: CombatEvent[] = [];
     let ticks = 0;
-    while (this.accumulator >= TICK_MS) {
+    while (this.accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       this.accumulator -= TICK_MS;
       this.sim.tick(events);
       ticks++;
     }
+    const throttled = this.accumulator >= TICK_MS;
+    // Drop the backlog rather than carrying it: a request the machine cannot
+    // meet must not queue up into a frame freeze later.
+    if (throttled) this.accumulator = 0;
 
     if (ticks > 0) {
       this.sim.persistRng();
-      this.emitter.emit('tick', { events, dt });
+      // At high speed a single frame can produce thousands of events, and the
+      // renderer would spend the whole budget drawing damage numbers nobody
+      // can read. Hand it a bounded tail.
+      this.emitter.emit('tick', {
+        events: events.length > 240 ? events.slice(-240) : events,
+        dt,
+      });
     }
+
+    this.tickTelemetry(time, ticks, throttled,
+      this.state.progress.totalKills - before.kills,
+      this.state.lifetime.totalGold - before.gold);
 
     const now = Date.now();
     if (shopNeedsRefresh(this.state, now)) {
@@ -168,6 +218,33 @@ export class Game {
       this.sinceSave = 0;
       void this.save();
     }
+  }
+
+  private tickTelemetry(time: number, ticks: number, throttled: boolean,
+                        kills: number, gold: number): void {
+    const w = this.window;
+    w.ticks += ticks;
+    w.frames++;
+    w.kills += kills;
+    w.gold += gold;
+
+    if (w.since === 0) w.since = time;
+    const elapsed = time - w.since;
+    if (elapsed < 1000) return;
+
+    const seconds = elapsed / 1000;
+    this.telemetry = {
+      ticksPerSecond: Math.round(w.ticks / seconds),
+      fps: Math.round(w.frames / seconds),
+      killsPerMinute: Math.round((w.kills / seconds) * 60),
+      goldPerMinute: Math.round((w.gold / seconds) * 60),
+      throttled,
+    };
+    this.window = { since: time, ticks: 0, frames: 0, kills: 0, gold: 0 };
+  }
+
+  getTelemetry(): Telemetry {
+    return this.telemetry;
   }
 
   // -- persistence -------------------------------------------------------

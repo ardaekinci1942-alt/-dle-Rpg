@@ -17,6 +17,7 @@ import { bar, h, pixelImg, replace } from './dom';
 import { iconUrl, itemRow, openModal } from './components';
 import { claimableCount } from '../game/quests';
 import type { StoryBeat } from '../data/story';
+import { DevPanel, mountDevPanel } from './devPanel';
 import { BattleScreen } from './screens/battle';
 import { CharacterScreen } from './screens/character';
 import { InventoryScreen } from './screens/inventory';
@@ -50,6 +51,7 @@ export class App {
 
   private topbar: HTMLElement;
   private tabbar: HTMLElement;
+  private dev: DevPanel;
 
   constructor(game: Game, onRestart: () => void) {
     this.game = game;
@@ -80,7 +82,15 @@ export class App {
     this.buildTabs();
     this.renderTop();
 
-    game.emitter.on('changed', () => { this.renderTop(); this.renderBadges(); });
+    // The panel lives on `document.body`, not inside the shell: it is a drawer
+    // over the whole game, and nesting it in the screen stack would clip it.
+    this.dev = mountDevPanel(game);
+
+    game.emitter.on('changed', () => {
+      this.renderTop();
+      this.renderBadges();
+      this.dev.setEnabled(game.state.settings.devMode);
+    });
     // The top bar shows gold and XP, which move constantly; refreshing it on
     // every tick batch is cheap because it is only a handful of text nodes.
     game.emitter.on('tick', () => { this.renderTop(); this.renderBadges(); });
@@ -118,6 +128,7 @@ export class App {
   /** Re-applies every visible string after a language change. */
   refreshLanguage(): void {
     this.buildTabs();
+    this.dev.refreshLanguage();
     for (const screen of Object.values(this.screens)) screen.update?.();
     this.select(this.current);
   }
