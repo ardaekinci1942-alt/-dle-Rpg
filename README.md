@@ -20,15 +20,24 @@ npm run dev          # http://localhost:5173
 
 ## What is in it
 
-- **Auto-battle across 8 zones** with 40 enemies, a boss guarding every stage,
-  and traits (armoured, swift, brute, caster, evasive, regenerating) that make
-  a zone's roster play differently rather than just hit harder.
-- **Loot with real randomness**: six rarity tiers, 9 equipment slots, 16 item
-  bases and 22 affixes. Magic find amplifies the upper tiers rather than
-  shaving common drops, and affix magnitude is skewed low so a near-perfect
-  roll is the rare event.
-- **Talents**: passive ranks plus auto-cast abilities on cooldown — power
-  strikes, bleeds, spell bolts, heals and temporary battle buffs.
+- **Auto-battle across 8 zones** against packs of up to three, with 40 enemies,
+  a boss guarding every stage, and traits (armoured, swift, brute, caster,
+  evasive, regenerating) that make a zone's roster play differently rather than
+  just hit harder.
+- **Loot that rolls twice.** Which affixes appear is only half of it: every
+  base declares stat *bands* — including a weapon's swing time — and each drop
+  rolls inside them. Two swords of the same rarity and item level differ in how
+  fast they swing and how hard they hit, and a quality percentage makes that
+  comparable at a glance. Six rarity tiers, 9 slots, 16 bases, 33 affixes.
+- **Sets and uniques.** Four sets with 2/4/6-piece bonuses, and eight named
+  uniques whose signature modifier comes with a real drawback.
+- **Four ways to build.** Fury swings faster and drinks the difference back;
+  Precision lands the hit that matters and executes the wounded; Arcana leans
+  on abilities and elements — fire burns, cold slows, lightning arcs to the
+  pack; Bulwark outlasts and punishes anything that touches it. The character
+  sheet names the archetype your gear adds up to.
+- **Talents**: passive ranks plus auto-cast abilities on cooldown, grouped into
+  the four branches.
 - **A merchant** with rotating stock keyed to your progress, a paid reroll that
   climbs in price, consumables, and a shard cache that always holds an epic or
   better.
@@ -50,7 +59,13 @@ npm run art              # regenerate every PNG from tools/art/
 npm run electron:build   # packaged desktop build into release/
 npm run cap:ios          # sync dist/ and open the Xcode project
 npm run cap:android      # sync dist/ and open the Android Studio project
+
+npm run bundle           # fold the whole game into one aether-idle.html (0.44 MB)
 ```
+
+`npm run bundle` produces a single self-contained file with every sprite as a
+data URI. It runs from `file://` with no server and no network access at all,
+which makes it the easiest way to hand the game to someone.
 
 Mobile builds need the native projects added once, with
 `npx cap add ios` / `npx cap add android`.

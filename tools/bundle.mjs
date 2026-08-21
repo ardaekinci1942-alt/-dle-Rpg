@@ -10,7 +10,12 @@
  * the difference between a build that needs a web server and one that runs
  * from a file, an email attachment, or an artifact page.
  *
- *   npm run build && node tools/bundle.mjs [out.html]
+ *   npm run build && node tools/bundle.mjs [out.html] [--fragment]
+ *
+ * `--fragment` emits body content only - no doctype, html, head or body tags -
+ * for hosts that supply their own document skeleton. The title tag is kept and
+ * placed first, and the heavy asset table is pushed to the end so a host that
+ * scans only the opening bytes still finds the name.
  */
 
 import { readFile, readdir, writeFile, stat } from 'node:fs/promises';
@@ -19,7 +24,10 @@ import { join, relative, extname } from 'node:path';
 const ROOT = new URL('..', import.meta.url).pathname;
 const DIST = join(ROOT, 'dist');
 const ASSETS = join(DIST, 'assets');
-const OUT = process.argv[2] ?? join(ROOT, 'aether-idle.html');
+const args = process.argv.slice(2);
+const FRAGMENT = args.includes('--fragment');
+const OUT = args.find((a) => !a.startsWith('--'))
+  ?? join(ROOT, FRAGMENT ? 'aether-idle.fragment.html' : 'aether-idle.html');
 
 const MIME = { '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
@@ -49,9 +57,10 @@ for (const file of files) {
 let html = await readFile(join(DIST, 'index.html'), 'utf8');
 
 // Inline the stylesheet.
+let css = '';
 const cssMatch = html.match(/<link[^>]+href="([^"]+\.css)"[^>]*>/);
 if (cssMatch) {
-  const css = await readFile(join(DIST, cssMatch[1].replace(/^\.?\//, '')), 'utf8');
+  css = await readFile(join(DIST, cssMatch[1].replace(/^\.?\//, '')), 'utf8');
   html = html.replace(cssMatch[0], `<style>${css}</style>`);
 }
 
@@ -68,6 +77,21 @@ html = html.replace(/<link rel="manifest"[^>]*>/, '');
 const icon = inline['ui/emblem.png'];
 if (icon) html = html.replace(/<link rel="(icon|apple-touch-icon)"[^>]*>/g,
   (m) => m.replace(/href="[^"]*"/, `href="${icon}"`));
+
+if (FRAGMENT) {
+  // Assembled from the pieces rather than scraped back out of the document:
+  // Vite emits the module script into <head>, so extracting <body> alone
+  // would drop the whole game and leave a stylesheet behind.
+  const title = (html.match(/<title>([^<]*)<\/title>/) ?? [, 'Aether Idle'])[1];
+  html = [
+    `<title>${title}</title>`,
+    `<style>${css}</style>`,
+    '<div id="app"></div>',
+    table,
+    `<script type="module">${js}</script>`,
+    '',
+  ].join('\n');
+}
 
 await writeFile(OUT, html, 'utf8');
 const size = (await stat(OUT)).size;
