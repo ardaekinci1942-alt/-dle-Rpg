@@ -50,6 +50,16 @@ export class Game {
   private lastFrame = 0;
   private sinceSave = 0;
   private running = false;
+  /**
+   * Writes are refused until the player has actually entered a run.
+   *
+   * If a stored save cannot be read, `load()` falls back to a fresh state. The
+   * page's `pagehide` handler would then persist that empty state the moment
+   * the player closed the tab at the title screen, overwriting a save that was
+   * merely unreadable by this build rather than genuinely lost. Nothing is
+   * written until Continue or New Game is pressed.
+   */
+  private canPersist = false;
 
   private constructor(state: GameState, store: SaveStore) {
     this.state = state;
@@ -71,6 +81,7 @@ export class Game {
 
   /** Discards the current run and starts over. */
   async reset(lang: Language, name?: string): Promise<void> {
+    this.canPersist = true;
     this.state = createState(lang, name);
     this.sim = new Simulation(this.state, new Rng(this.state.rngState));
     setLanguage(lang);
@@ -86,6 +97,7 @@ export class Game {
    * before the OS bothers to tell it anything.
    */
   catchUp(now = Date.now()): OfflineReport | null {
+    this.canPersist = true;
     const report = applyOffline(this.state, now);
     this.sim = new Simulation(this.state, new Rng(this.state.rngState));
 
@@ -147,6 +159,7 @@ export class Game {
 
   // -- persistence -------------------------------------------------------
   async save(): Promise<void> {
+    if (!this.canPersist) return;
     this.state.lastSeen = Date.now();
     this.sim.persistRng();
     await this.store.set(SAVE_KEY, encodeSave(this.state));
@@ -162,6 +175,7 @@ export class Game {
   async importSave(code: string): Promise<boolean> {
     const migrated = migrate(decodeSave(code));
     if (!migrated) return false;
+    this.canPersist = true;
     this.state = migrated;
     this.sim = new Simulation(this.state, new Rng(this.state.rngState));
     setLanguage(this.state.settings.lang);

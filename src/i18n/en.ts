@@ -106,7 +106,7 @@ export const en = {
 
   // -- talents -----------------------------------------------------------
   'talents.title': 'Talents',
-  'talents.points': '{points} points to spend',
+  'talents.points': '{points} to spend',
   'talents.noPoints': 'No points to spend',
   'talents.passive': 'Passive',
   'talents.active': 'Ability',

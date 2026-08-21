@@ -320,9 +320,18 @@ h3 { font-size: 15px; }
   position: absolute; left: 0; right: 0; height: 74px;
   pointer-events: none;
 }
-.stage-overlay::before { top: 0;    background: linear-gradient(180deg, rgba(8,5,16,0.62), transparent); }
-.stage-overlay::after  { bottom: 0; background: linear-gradient(0deg,   rgba(8,5,16,0.62), transparent); }
+.stage-overlay::before { top: 0;    height: 84px; background: linear-gradient(180deg, rgba(8,5,16,0.72), transparent); }
+.stage-overlay::after  { bottom: 0; height: 92px; background: linear-gradient(0deg,   rgba(8,5,16,0.78), transparent); }
 .stage-overlay > * { position: relative; z-index: 1; }
+
+/* Overlay text sits over artwork that ranges from a night sky to bright snow.
+   The panel palette's dim greys vanish against the light end, so text on the
+   stage gets its own brighter ramp rather than reusing --text-dim/--text-faint. */
+.stage-overlay .faint,
+.stage-overlay .dim,
+.stage-overlay .tiny { color: #d6cfe8; }
+.stage-overlay .zone-stage,
+.stage-overlay .kill-track { color: #d6cfe8; }
 
 .zone-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .zone-name {
