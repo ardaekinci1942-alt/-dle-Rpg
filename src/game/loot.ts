@@ -1,0 +1,175 @@
+/**
+ * Loot generation.
+ *
+ * Every roll goes through the save's seeded `Rng`, so a kill resolved during
+ * offline catch-up produces exactly the item it would have produced live.
+ *
+ * The shape of the randomness is deliberate:
+ *   - rarity is a weighted pick whose upper tiers are amplified by magic find,
+ *     so magic find compounds where it is felt rather than shaving common
+ *     drops by a flat percent;
+ *   - affix *choice* is uniform-weighted, but affix *magnitude* is skewed low,
+ *     so a near-perfect roll on a good affix is the rare event, not the affix
+ *     itself.
+ */
+
+import type { Rng } from '../core/rng';
+import {
+  AFFIXES, type AffixDef, BASE_BY_ID, type BaseSlot, type Item, ITEM_BASES,
+  type ItemBase, RARITIES, RARITY, type Rarity, type RolledAffix,
+} from '../data/items';
+import type { EnemyDef } from '../data/enemies';
+import { type ZoneDef, levelScale, lootLevel } from '../data/zones';
+
+export interface LootContext {
+  rng: Rng;
+  /** Monotonic counter used to mint unique item ids. */
+  nextUid: () => string;
+}
+
+// --------------------------------------------------------------------------
+// rarity
+// --------------------------------------------------------------------------
+/**
+ * Magic find multiplies each tier's weight by (1 + mf) raised to the tier
+ * index. At mf = 0 the table is untouched; at mf = 1.0 mythic is ~32x more
+ * likely relative to common while uncommon barely moves.
+ */
+export function rarityWeights(magicFind: number): [Rarity, number][] {
+  const mf = Math.max(0, magicFind);
+  return RARITIES.map((r, i) => [r, RARITY[r].weight * Math.pow(1 + mf, i)] as [Rarity, number]);
+}
+
+export function rollRarity(rng: Rng, magicFind: number, floor: Rarity = 'common'): Rarity {
+  const floorIndex = RARITIES.indexOf(floor);
+  const entries = rarityWeights(magicFind).filter(([r]) => RARITIES.indexOf(r) >= floorIndex);
+  return rng.weighted(entries);
+}
+
+// --------------------------------------------------------------------------
+// affixes
+// --------------------------------------------------------------------------
+export function eligibleAffixes(slot: BaseSlot, ilvl: number): AffixDef[] {
+  return AFFIXES.filter(
+    (a) => (!a.minIlvl || ilvl >= a.minIlvl) && (!a.slots || a.slots.includes(slot)),
+  );
+}
+
+/**
+ * Picks `count` distinct affixes and rolls each one's magnitude.
+ *
+ * The magnitude uses `skewed(1.8)` rather than a flat uniform: the median roll
+ * lands around 33% of range, which leaves headroom for a "this one rolled
+ * high" moment without inflating the average item.
+ */
+export function rollAffixes(rng: Rng, slot: BaseSlot, ilvl: number, count: number): RolledAffix[] {
+  const pool = eligibleAffixes(slot, ilvl);
+  const chosen: RolledAffix[] = [];
+  const used = new Set<string>();
+
+  for (let i = 0; i < count && used.size < pool.length; i++) {
+    const available = pool.filter((a) => !used.has(a.id));
+    if (!available.length) break;
+    const def = rng.weighted(available.map((a) => [a, a.weight] as [AffixDef, number]));
+    used.add(def.id);
+    chosen.push({ id: def.id, roll: rng.skewed(1.8) });
+  }
+  return chosen;
+}
+
+// --------------------------------------------------------------------------
+// items
+// --------------------------------------------------------------------------
+export interface RollItemOptions {
+  ilvl: number;
+  magicFind?: number;
+  rarity?: Rarity;
+  /** Restrict to a slot family, e.g. when a shop stocks only weapons. */
+  slot?: BaseSlot;
+  base?: string;
+}
+
+export function rollItem(ctx: LootContext, opts: RollItemOptions): Item {
+  const { rng } = ctx;
+  const ilvl = Math.max(1, Math.round(opts.ilvl));
+
+  let base: ItemBase;
+  if (opts.base && BASE_BY_ID[opts.base]) {
+    base = BASE_BY_ID[opts.base];
+  } else {
+    const pool = ITEM_BASES.filter((b) => !opts.slot || b.slot === opts.slot);
+    base = rng.pick(pool.length ? pool : ITEM_BASES);
+  }
+
+  const rarity = opts.rarity ?? rollRarity(rng, opts.magicFind ?? 0);
+  return {
+    uid: ctx.nextUid(),
+    base: base.id,
+    rarity,
+    ilvl,
+    affixes: rollAffixes(rng, base.slot, ilvl, RARITY[rarity].affixes),
+  };
+}
+
+// --------------------------------------------------------------------------
+// kill rewards
+// --------------------------------------------------------------------------
+/** Base chance that a trash kill drops any item at all. */
+const TRASH_DROP_CHANCE = 0.17;
+
+export interface Drop {
+  gold: number;
+  xp: number;
+  items: Item[];
+  shards: number;
+}
+
+/** Only the reward-facing stats matter to loot; keeping the surface this small
+ *  means a change to combat stats can never silently alter drop rates. */
+export interface RewardStats {
+  goldFind: number;
+  magicFind: number;
+  xpGain: number;
+}
+
+export function rollDrop(
+  ctx: LootContext,
+  enemy: EnemyDef,
+  zone: ZoneDef,
+  stage: number,
+  level: number,
+  stats: RewardStats,
+): Drop {
+  const { rng } = ctx;
+  const scale = levelScale(level);
+  const ilvl = lootLevel(zone, stage);
+
+  const goldBase = 4 * enemy.gold * zone.reward * Math.pow(scale, 0.62);
+  const xpBase = 6 * enemy.xp * zone.reward * Math.pow(scale, 0.5);
+
+  const drop: Drop = {
+    gold: Math.max(1, Math.round(goldBase * (1 + stats.goldFind) * rng.range(0.85, 1.15))),
+    xp: Math.max(1, Math.round(xpBase * (1 + stats.xpGain))),
+    items: [],
+    shards: 0,
+  };
+
+  if (enemy.boss) {
+    // Bosses are the reliable source of gear: two guaranteed rolls with a
+    // rare floor, plus the currency used for shop rerolls and crafting.
+    const count = 2 + (rng.chance(0.35) ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      drop.items.push(rollItem(ctx, {
+        ilvl,
+        magicFind: stats.magicFind,
+        rarity: i === 0 ? undefined : rollRarity(rng, stats.magicFind, 'uncommon'),
+      }));
+    }
+    drop.shards = 3 + Math.floor(rng.range(0, 3));
+  } else if (rng.chance(TRASH_DROP_CHANCE * (1 + stats.magicFind * 0.35))) {
+    drop.items.push(rollItem(ctx, { ilvl, magicFind: stats.magicFind }));
+  }
+
+  if (!enemy.boss && rng.chance(0.03)) drop.shards = 1;
+  return drop;
+}

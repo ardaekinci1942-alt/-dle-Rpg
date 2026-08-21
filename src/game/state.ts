@@ -1,0 +1,227 @@
+/**
+ * The save file.
+ *
+ * `GameState` is the single serialisable source of truth: everything on screen
+ * is derived from it, and nothing outside it survives a reload. `migrate()`
+ * upgrades older saves in place so a released build never has to reject a
+ * player's file.
+ */
+
+import { freshSeed } from '../core/rng';
+import { EQUIP_SLOTS, type EquipSlot, type Item, type Rarity } from '../data/items';
+import { ZONES } from '../data/zones';
+
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'aether-idle.save.v1';
+
+export type Language = 'tr' | 'en';
+
+export interface HeroState {
+  name: string;
+  level: number;
+  xp: number;
+  /** Current hp, carried between fights so a bad stretch actually hurts. */
+  hp: number;
+  talentPoints: number;
+  talents: Record<string, number>;
+}
+
+export interface ProgressState {
+  zone: string;
+  stage: number;
+  /** Trash kills accumulated toward summoning this stage's boss. */
+  kills: number;
+  bossActive: boolean;
+  /** Furthest point ever reached, used to gate travel and ascension. */
+  highestZone: string;
+  highestStage: number;
+  totalKills: number;
+  bossKills: number;
+  /** When true the run farms the current stage instead of advancing. */
+  farming: boolean;
+}
+
+export interface ShopEntry {
+  item: Item;
+  price: number;
+  sold: boolean;
+}
+
+export interface ShopState {
+  stock: ShopEntry[];
+  /** Epoch ms when the stock rolls over on its own. */
+  refreshAt: number;
+  /** Paid rerolls used since the last free refresh; each costs more. */
+  rerolls: number;
+  potions: { health: number; mana: number; elixir: number };
+}
+
+export interface SettingsState {
+  lang: Language;
+  sfx: boolean;
+  music: boolean;
+  /** Auto-sell anything at or below this rarity as it drops. */
+  autoSell: Rarity | null;
+  /** Auto-equip a drop when it scores higher than what is worn. */
+  autoEquip: boolean;
+  /** Move on to the next zone the moment one is cleared and unlocked. */
+  autoTravel: boolean;
+  reducedMotion: boolean;
+  showDamageNumbers: boolean;
+}
+
+export interface LifetimeStats {
+  totalGold: number;
+  totalXp: number;
+  itemsFound: number;
+  itemsSold: number;
+  deaths: number;
+  bestItemScore: number;
+  bestItemUid: string | null;
+}
+
+export interface AscensionState {
+  count: number;
+  /** Spendable aether earned from past runs. */
+  points: number;
+  /** Permanent multipliers bought with aether. */
+  bonuses: Record<string, number>;
+}
+
+export interface GameState {
+  version: number;
+  seed: number;
+  rngState: number;
+  itemCounter: number;
+
+  createdAt: number;
+  lastSeen: number;
+  playtimeMs: number;
+
+  hero: HeroState;
+  equipment: Record<EquipSlot, Item | null>;
+  inventory: Item[];
+  gold: number;
+  shards: number;
+
+  progress: ProgressState;
+  shop: ShopState;
+  settings: SettingsState;
+  lifetime: LifetimeStats;
+  ascension: AscensionState;
+}
+
+export const INVENTORY_CAP = 120;
+
+export function emptyEquipment(): Record<EquipSlot, Item | null> {
+  const out = {} as Record<EquipSlot, Item | null>;
+  for (const slot of EQUIP_SLOTS) out[slot] = null;
+  return out;
+}
+
+export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
+  const now = Date.now();
+  const seed = freshSeed();
+  return {
+    version: SAVE_VERSION,
+    seed,
+    rngState: seed,
+    itemCounter: 0,
+
+    createdAt: now,
+    lastSeen: now,
+    playtimeMs: 0,
+
+    hero: { name, level: 1, xp: 0, hp: 0, talentPoints: 1, talents: {} },
+    equipment: emptyEquipment(),
+    inventory: [],
+    gold: 25,
+    shards: 0,
+
+    progress: {
+      zone: ZONES[0].id,
+      stage: 1,
+      kills: 0,
+      bossActive: false,
+      highestZone: ZONES[0].id,
+      highestStage: 1,
+      totalKills: 0,
+      bossKills: 0,
+      farming: false,
+    },
+    shop: {
+      stock: [],
+      refreshAt: 0,
+      rerolls: 0,
+      potions: { health: 3, mana: 0, elixir: 0 },
+    },
+    settings: {
+      lang,
+      sfx: true,
+      music: true,
+      autoSell: null,
+      autoEquip: true,
+      autoTravel: true,
+      reducedMotion: false,
+      showDamageNumbers: true,
+    },
+    lifetime: {
+      totalGold: 0, totalXp: 0, itemsFound: 0, itemsSold: 0,
+      deaths: 0, bestItemScore: 0, bestItemUid: null,
+    },
+    ascension: { count: 0, points: 0, bonuses: {} },
+  };
+}
+
+/**
+ * Brings an older save up to the current schema.
+ *
+ * Written defensively rather than assuming shape: a save may have been written
+ * by a build that is newer on one device and older on another, and losing a
+ * player's progress is worse than silently filling in a default.
+ */
+export function migrate(raw: unknown): GameState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Partial<GameState>;
+  if (typeof data.hero !== 'object' || !data.hero) return null;
+
+  const fresh = createState(data.settings?.lang ?? 'tr');
+  const state: GameState = {
+    ...fresh,
+    ...data,
+    version: SAVE_VERSION,
+    hero: { ...fresh.hero, ...data.hero, talents: { ...(data.hero.talents ?? {}) } },
+    equipment: { ...fresh.equipment, ...(data.equipment ?? {}) },
+    inventory: Array.isArray(data.inventory) ? data.inventory : [],
+    progress: { ...fresh.progress, ...(data.progress ?? {}) },
+    shop: {
+      ...fresh.shop,
+      ...(data.shop ?? {}),
+      potions: { ...fresh.shop.potions, ...(data.shop?.potions ?? {}) },
+      stock: Array.isArray(data.shop?.stock) ? data.shop.stock : [],
+    },
+    settings: { ...fresh.settings, ...(data.settings ?? {}) },
+    lifetime: { ...fresh.lifetime, ...(data.lifetime ?? {}) },
+    ascension: {
+      ...fresh.ascension,
+      ...(data.ascension ?? {}),
+      bonuses: { ...(data.ascension?.bonuses ?? {}) },
+    },
+  };
+
+  // A save from a build that knew a zone this one does not must not strand the
+  // player in a zone that no longer exists.
+  if (!ZONES.some((z) => z.id === state.progress.zone)) state.progress.zone = ZONES[0].id;
+  if (!ZONES.some((z) => z.id === state.progress.highestZone)) {
+    state.progress.highestZone = state.progress.zone;
+  }
+  state.hero.level = Math.max(1, Math.floor(state.hero.level));
+  state.gold = Math.max(0, state.gold);
+  state.itemCounter = Math.max(state.itemCounter ?? 0, state.inventory.length);
+  return state;
+}
+
+/** Mints ids that stay unique across a save's whole lifetime. */
+export function makeUidFactory(state: GameState): () => string {
+  return () => `i${(state.itemCounter++).toString(36)}`;
+}
