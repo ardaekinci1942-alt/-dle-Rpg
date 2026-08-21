@@ -17,6 +17,7 @@ import { ITEM_BASES } from '../src/data/items';
 import { ZONES } from '../src/data/zones';
 import { TALENTS } from '../src/data/skills';
 import { ASCENSION_BONUSES } from '../src/game/character';
+import { CLIPS, FRAME_COUNT, FRAME_SIZE } from '../src/render/anim';
 
 const ASSETS = join(__dirname, '..', 'public', 'assets');
 const MANIFEST = join(ASSETS, 'manifest.json');
@@ -115,6 +116,37 @@ describe('the hero has art for every gear tier and weapon class', () => {
     for (const art of needed) {
       expect(manifest.hero.weapons.includes(art), `manifest missing weapon_${art}`).toBe(true);
       expect(fileExists(`sprites/weapon_${art}.png`), `file missing weapon_${art}.png`).toBe(true);
+    }
+  });
+});
+
+describe('animation contract', () => {
+  it('the runtime clip table matches the art pipeline', () => {
+    const anim = (manifest as unknown as {
+      animation: { size: number; frames: number; clips: { name: string; frames: number; fps: number; loop: boolean }[] };
+    }).animation;
+
+    expect(anim, 'manifest has no animation block').toBeDefined();
+    expect(anim.size).toBe(FRAME_SIZE);
+    expect(anim.frames).toBe(FRAME_COUNT);
+    // Order matters as much as content: the runtime indexes into the strip by
+    // summing the clips before it.
+    expect(anim.clips.map((c) => c.name)).toEqual(CLIPS.map((c) => c.name));
+    expect(anim.clips.map((c) => c.frames)).toEqual(CLIPS.map((c) => c.frames));
+    expect(anim.clips.map((c) => c.fps)).toEqual(CLIPS.map((c) => c.fps));
+  });
+
+  it('every character sheet is wide enough to hold every frame', async () => {
+    const { imageSize } = await import('./helpers/imageSize');
+    const sheets = [
+      ...ENEMIES.map((e) => `sprites/${e.id}.png`),
+      ...manifest.hero.tiers.map((t) => `sprites/hero_${t}.png`),
+      ...manifest.hero.weapons.map((w) => `sprites/weapon_${w}.png`),
+    ];
+    for (const path of sheets) {
+      const { width, height } = imageSize(join(ASSETS, path));
+      expect(width, `${path} is not a full strip`).toBe(FRAME_SIZE * FRAME_COUNT);
+      expect(height, `${path} is the wrong height`).toBe(FRAME_SIZE);
     }
   });
 });

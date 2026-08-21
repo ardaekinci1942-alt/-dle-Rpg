@@ -114,7 +114,7 @@ export class BattleScreen {
       const loop = (time: number) => {
         const dt = Math.min((time - this.lastTime) / 1000, 0.1);
         this.lastTime = time;
-        this.draw(dt, time / 1000);
+        this.draw(dt);
         this.raf = requestAnimationFrame(loop);
       };
       this.raf = requestAnimationFrame(loop);
@@ -164,16 +164,9 @@ export class BattleScreen {
     this.renderOverlay(false);
   }
 
-  private draw(dt: number, time: number): void {
+  private draw(dt: number): void {
     const state = this.game.state;
-    this.stage.render(
-      dt,
-      this.game.sim.snapshot(),
-      state.progress.zone,
-      heroTierFor(state),
-      heroWeaponArt(state),
-      time,
-    );
+    this.stage.render(dt, state.progress.zone, heroTierFor(state), heroWeaponArt(state));
     this.renderLiveBars();
   }
 

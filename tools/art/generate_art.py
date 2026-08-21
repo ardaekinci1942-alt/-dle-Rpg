@@ -16,7 +16,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import scenery
-from forge import HERO_TIERS, Spec, hero_weapon, paint_hero, render
+from forge import (
+    CLIPS, FRAME_COUNT, HERO_TIERS, Pose, SIZE as SPRITE_SIZE, Spec, hero_weapon,
+    paint_hero, pose_for, render_strip,
+)
+from pixel import Canvas
 from icons import ICONS
 from palette import ZONE_SKIES
 
@@ -135,20 +139,41 @@ def main() -> int:
     zones_dir = ensure(OUT / "zones")
     ui_dir = ensure(OUT / "ui")
 
+    # Every creature ships as one horizontal spritesheet holding all clips, so
+    # the runtime plays animation by picking a source rectangle rather than
+    # loading a file per frame.
+    manifest["animation"] = {
+        "size": SPRITE_SIZE,
+        "frames": FRAME_COUNT,
+        "clips": [{"name": c.name, "frames": c.frames, "fps": c.fps, "loop": c.loop}
+                  for c in CLIPS],
+    }
+
     # -- enemies ----------------------------------------------------------
     count = 0
     for zone, specs in BESTIARY.items():
         for spec in specs:
-            render(spec).save(str(sprites / f"{spec.key}.png"))
+            render_strip(spec).save(str(sprites / f"{spec.key}.png"))
             manifest["enemies"].append({"id": spec.key, "zone": zone, "boss": spec.boss})
             count += 1
-    print(f"  {count} enemy sprites")
+    print(f"  {count} enemy sheets ({FRAME_COUNT} frames each)")
 
     # -- hero -------------------------------------------------------------
+    def strip(paint) -> Canvas:
+        out = Canvas(SPRITE_SIZE * FRAME_COUNT, SPRITE_SIZE)
+        index = 0
+        for clip in CLIPS:
+            for frame in range(clip.frames):
+                out.blit(paint(pose_for(clip.name, frame, clip.frames)), index * SPRITE_SIZE, 0)
+                index += 1
+        return out
+
     for tier in HERO_TIERS:
-        paint_hero(tier).save(str(sprites / f"hero_{tier.key}.png"))
+        strip(lambda pose, t=tier: paint_hero(t, pose)).save(str(sprites / f"hero_{tier.key}.png"))
     for w in HERO_WEAPONS:
-        hero_weapon(WEAPON_ART[w]).save(str(sprites / f"weapon_{w}.png"))
+        art = WEAPON_ART[w]
+        strip(lambda pose, a=art: hero_weapon(a, "steel", "gold", pose)).save(
+            str(sprites / f"weapon_{w}.png"))
     manifest["hero"] = {
         "tiers": [t.key for t in HERO_TIERS],
         "weapons": HERO_WEAPONS,

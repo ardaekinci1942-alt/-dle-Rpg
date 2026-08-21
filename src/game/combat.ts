@@ -55,6 +55,16 @@ const ARMOR_K = 34;
 /** Largest pack the stage can hold; the renderer draws up to this many. */
 export const MAX_PACK = 3;
 
+/**
+ * Pause between clearing a pack and meeting the next one.
+ *
+ * Without it the next enemy appears on the same tick the last one dies, and
+ * the run reads as standing in one spot while the world hands you monsters.
+ * A short walk between fights is what makes a zone feel like a journey - and
+ * it is the only time the walk animation gets to play.
+ */
+const TRAVEL_MS = 900;
+
 /** How long a burn, chill or shock lasts. */
 const AILMENT_MS = 4000;
 
@@ -90,7 +100,7 @@ export type DamageFlavor = 'hit' | 'crit' | 'double' | 'execute' | 'burn' | 'sho
 
 export type CombatEvent =
   | { t: 'heroHit'; damage: number; flavor: DamageFlavor; killed: boolean; slot: number }
-  | { t: 'enemyHit'; damage: number; dodged: boolean; blocked: boolean }
+  | { t: 'enemyHit'; damage: number; dodged: boolean; blocked: boolean; slot: number }
   | { t: 'skill'; id: string; damage: number; heal: number }
   | { t: 'kill'; enemyId: string; boss: boolean; drop: Drop }
   | { t: 'spawn'; enemyIds: string[]; boss: boolean }
@@ -124,6 +134,7 @@ export class Simulation {
   cooldowns: Record<string, number> = {};
 
   private heroCooldown = 0;
+  private travelTimer = 0;
   private deathTimer = 0;
   private stageDeaths = 0;
   private regenCarry = 0;
@@ -269,7 +280,11 @@ export class Simulation {
       this.regenCarry -= Math.floor(this.regenCarry);
     }
 
-    if (!this.enemies.length) this.spawn(events);
+    if (!this.enemies.length) {
+      this.travelTimer -= TICK_MS;
+      if (this.travelTimer > 0) return events;
+      this.spawn(events);
+    }
     if (!this.enemies.length) return events;
 
     this.tickEnemyState(dt, events);
@@ -445,7 +460,7 @@ export class Simulation {
     if (enemy.hp <= 0) return;
 
     if (this.rng.chance(d.dodge)) {
-      events.push({ t: 'enemyHit', damage: 0, dodged: true, blocked: false });
+      events.push({ t: 'enemyHit', damage: 0, dodged: true, blocked: false, slot: enemy.slot });
       return;
     }
     const blocked = this.rng.chance(d.blockChance);
@@ -457,7 +472,7 @@ export class Simulation {
 
     const dealt = Math.max(1, Math.round(damage));
     this.state.hero.hp -= dealt;
-    events.push({ t: 'enemyHit', damage: dealt, dodged: false, blocked });
+    events.push({ t: 'enemyHit', damage: dealt, dodged: false, blocked, slot: enemy.slot });
 
     if (d.thorns > 0) {
       this.hit(enemy, d.thorns, d, events, 'thorns');
@@ -586,6 +601,7 @@ export class Simulation {
         this.enemies = [];
       }
     }
+    if (!this.enemies.length) this.travelTimer = TRAVEL_MS;
   }
 
   travelTo(zoneId: string, events: CombatEvent[] = []): boolean {
@@ -599,6 +615,7 @@ export class Simulation {
     progress.bossActive = false;
     this.stageDeaths = 0;
     this.enemies = [];
+    this.travelTimer = TRAVEL_MS;
 
     if (zoneIndex(zone.id) > zoneIndex(progress.highestZone)) {
       progress.highestZone = zone.id;
@@ -645,6 +662,7 @@ export class Simulation {
     state.hero.hp = 0;
     state.lifetime.deaths++;
     this.deathTimer = DEATH_DOWNTIME;
+    this.travelTimer = TRAVEL_MS;
     this.enemies = [];
     state.progress.kills = 0;
     state.progress.bossActive = false;

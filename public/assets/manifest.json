@@ -1,4 +1,40 @@
 {
+  "animation": {
+    "clips": [
+      {
+        "fps": 6,
+        "frames": 4,
+        "loop": true,
+        "name": "idle"
+      },
+      {
+        "fps": 10,
+        "frames": 6,
+        "loop": true,
+        "name": "walk"
+      },
+      {
+        "fps": 14,
+        "frames": 5,
+        "loop": false,
+        "name": "attack"
+      },
+      {
+        "fps": 12,
+        "frames": 2,
+        "loop": false,
+        "name": "hurt"
+      },
+      {
+        "fps": 10,
+        "frames": 5,
+        "loop": false,
+        "name": "die"
+      }
+    ],
+    "frames": 22,
+    "size": 96
+  },
   "enemies": [
     {
       "boss": false,

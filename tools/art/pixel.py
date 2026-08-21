@@ -745,3 +745,47 @@ def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
 
     dst.img.alpha_composite(src.img)
     dst.px = dst.img.load()
+
+
+def transform(c: "Canvas", tilt: float = 0.0, squash: float = 1.0,
+              dx: float = 0.0, dy: float = 0.0, pivot: tuple[float, float] | None = None,
+              flash: float = 0.0, alpha: float = 1.0) -> "Canvas":
+    """Applies a frame's whole-body transform, pivoting about the feet.
+
+    Kept as a post-pass rather than folded into every draw call: rotation and
+    squash apply to the assembled figure, and doing them once on the finished
+    pixels is both simpler and avoids each limb rounding to the grid twice.
+    """
+    img = c.img
+    px, py = pivot if pivot else (c.w / 2, c.h - 8)
+
+    if abs(tilt) > 1e-4 or abs(squash - 1.0) > 1e-4:
+        cos_t, sin_t = math.cos(tilt), math.sin(tilt)
+        # Inverse affine, because PIL maps destination pixels back to source.
+        sy = 1.0 / max(0.05, squash)
+        a, b = cos_t, sin_t * sy
+        d, e = -sin_t, cos_t * sy
+        cx = px - (a * px + b * py)
+        fy = py - (d * px + e * py)
+        img = img.transform(img.size, Image.AFFINE, (a, b, cx, d, e, fy), Image.NEAREST)
+
+    if abs(dx) > 1e-4 or abs(dy) > 1e-4:
+        img = img.transform(img.size, Image.AFFINE, (1, 0, -dx, 0, 1, -dy), Image.NEAREST)
+
+    out = Canvas(c.w, c.h)
+    out.img = img
+    out.px = out.img.load()
+
+    if flash > 0.001:
+        for y in range(out.h):
+            for x in range(out.w):
+                cur = out.px[x, y]
+                if cur[3]:
+                    out.px[x, y] = mix(cur, (255, 236, 236, cur[3]), min(1.0, flash * 0.75))
+
+    if alpha < 0.999:
+        band = out.img.split()[3].point(lambda v: int(v * max(0.0, alpha)))
+        out.img.putalpha(band)
+        out.px = out.img.load()
+
+    return out
