@@ -1,0 +1,152 @@
+/** The talent tree: passive ranks and auto-cast abilities. */
+
+import { fmt } from '../../core/format';
+import {
+  ACTIVE_TALENTS, PASSIVE_TALENTS, type TalentDef, rankCost, talentCooldown, talentScale,
+} from '../../data/skills';
+import { STAT_META, type StatKey } from '../../data/stats';
+import type { Game } from '../../game/game';
+import { t, tKey } from '../../i18n';
+import { h, pixelImg, replace } from '../dom';
+import { confirmModal, iconUrl, toast } from '../components';
+
+/** Gold charged to refund every spent point; scales with character level. */
+const RESET_COST = (level: number) => Math.round(250 * Math.pow(1.08, level));
+
+export class TalentsScreen {
+  readonly el: HTMLElement;
+  private body: HTMLElement;
+  private game: Game;
+
+  constructor(game: Game) {
+    this.game = game;
+    this.body = h('div', { class: 'scroll' });
+    this.el = h('div', { class: 'screen' }, this.body);
+    game.emitter.on('changed', () => this.update());
+  }
+
+  onShow(): void {
+    this.update();
+  }
+
+  update(): void {
+    if (!this.el.classList.contains('active')) return;
+    const state = this.game.state;
+    const points = state.hero.talentPoints;
+    const resetCost = RESET_COST(state.hero.level);
+
+    replace(this.body,
+      h('div', { class: 'panel tight center' },
+        h('div', { class: points > 0 ? 'value' : 'dim' },
+          points > 0 ? t('talents.points', { points }) : t('talents.noPoints')),
+      ),
+
+      h('div', { class: 'panel' },
+        h('div', { class: 'panel-title' }, t('talents.active')),
+        h('div', { style: 'display:flex;flex-direction:column;gap:7px' },
+          ...ACTIVE_TALENTS.map((def) => this.talentRow(def)),
+        ),
+      ),
+
+      h('div', { class: 'panel' },
+        h('div', { class: 'panel-title' }, t('talents.passive')),
+        h('div', { style: 'display:flex;flex-direction:column;gap:7px' },
+          ...PASSIVE_TALENTS.map((def) => this.talentRow(def)),
+        ),
+      ),
+
+      h('div', { class: 'panel' },
+        h('button', {
+          class: 'btn ghost block',
+          disabled: state.gold < resetCost,
+          onclick: () => this.reset(resetCost),
+        }, `${t('talents.reset')} · ${t('talents.resetCost', { cost: fmt(resetCost, 0) })}`),
+      ),
+    );
+  }
+
+  private talentRow(def: TalentDef): HTMLElement {
+    const state = this.game.state;
+    const rank = state.hero.talents[def.id] ?? 0;
+    const locked = state.hero.level < def.levelReq;
+    const maxed = rank >= def.maxRank;
+    const cost = rankCost(def, rank);
+    const affordable = !locked && !maxed && state.hero.talentPoints >= cost;
+
+    const description = def.effect?.type === 'strike'
+      ? tKey(def.description, { mult: `${(def.effect.damageMult * talentScale(def, Math.max(1, rank)) * 100).toFixed(0)}%` })
+      : tKey(def.description);
+
+    return h('div', { class: 'item-row', style: locked ? 'opacity:0.5' : '' },
+      h('div', { class: `item-cell cell ${rank > 0 ? 'rarity-legendary' : ''}` },
+        pixelImg(iconUrl(def.icon), '')),
+      h('div', { class: 'body' },
+        h('div', { class: 'name' }, tKey(def.label)),
+        h('div', { class: 'tiny faint' }, description),
+        h('div', { class: 'tiny dim' },
+          locked
+            ? t('talents.locked', { level: def.levelReq })
+            : [
+                t('talents.rank', { rank, max: def.maxRank }),
+                def.kind === 'active' && rank > 0
+                  ? t('talents.cooldown', { seconds: (talentCooldown(def, rank) / 1000).toFixed(1) })
+                  : null,
+                def.perRank ? this.perRankSummary(def) : null,
+              ].filter(Boolean).join(' · '),
+        ),
+      ),
+      h('div', { class: 'side' },
+        h('button', {
+          class: `btn small ${affordable ? 'primary' : ''}`,
+          disabled: !affordable,
+          onclick: () => this.buy(def, cost),
+        }, maxed ? '★' : `+1 · ${cost}`),
+      ),
+    );
+  }
+
+  private perRankSummary(def: TalentDef): string {
+    if (!def.perRank) return '';
+    return Object.entries(def.perRank)
+      .map(([key, value]) => {
+        const meta = STAT_META[key as StatKey];
+        const text = meta.format === 'percent'
+          ? `+${(value * 100).toFixed(1)}%`
+          : `+${value}`;
+        return `${text} ${tKey(meta.label)}`;
+      })
+      .join(', ');
+  }
+
+  private buy(def: TalentDef, cost: number): void {
+    const state = this.game.state;
+    if (state.hero.talentPoints < cost) return;
+    state.hero.talentPoints -= cost;
+    state.hero.talents[def.id] = (state.hero.talents[def.id] ?? 0) + 1;
+    this.game.touch();
+    this.update();
+    toast(`${tKey(def.label)} ${state.hero.talents[def.id]}`, 'var(--gold)');
+  }
+
+  private reset(cost: number): void {
+    confirmModal(t('talents.reset'), t('talents.resetConfirm'), () => {
+      const state = this.game.state;
+      if (state.gold < cost) return;
+      state.gold -= cost;
+
+      // Refund exactly what was paid, walking each tree back rank by rank so
+      // the escalating cost is reversed correctly rather than approximated.
+      let refund = 0;
+      for (const [id, rank] of Object.entries(state.hero.talents)) {
+        const def = [...ACTIVE_TALENTS, ...PASSIVE_TALENTS].find((d) => d.id === id);
+        if (!def) continue;
+        for (let r = 0; r < rank; r++) refund += rankCost(def, r);
+      }
+      state.hero.talents = {};
+      state.hero.talentPoints += refund;
+      this.game.touch();
+      this.update();
+      toast(t('talents.reset'), 'var(--arcane)');
+    });
+  }
+}

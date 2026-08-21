@@ -95,7 +95,6 @@ export class Simulation {
   private loot: LootContext;
 
   enemy: EnemyInstance | null = null;
-  buffs: BuffInstance[] = [];
   /** Remaining cooldown per active talent, in ms. */
   cooldowns: Record<string, number> = {};
 
@@ -105,19 +104,26 @@ export class Simulation {
   private regenCarry = 0;
   /** Cached derived sheet; invalidated whenever gear, talents or buffs move. */
   private derivedCache: Derived | null = null;
+  /**
+   * Simulation clock, in ms. Seeded from the save's playtime rather than zero
+   * so buff expiry survives a reload; a fresh `Simulation` is built on every
+   * load and on every return from the background.
+   */
   private clock = 0;
 
   constructor(state: GameState, rng: Rng) {
     this.state = state;
     this.rng = rng;
     this.loot = { rng, nextUid: makeUidFactory(state) };
+    this.clock = state.playtimeMs;
+    state.buffs = state.buffs.filter((b) => b.expiresAt > this.clock);
     if (state.hero.hp <= 0) state.hero.hp = this.derived.maxHp;
   }
 
   // -- derived sheet -----------------------------------------------------
   get derived(): Derived {
     if (!this.derivedCache) {
-      this.derivedCache = deriveStats(this.state, this.buffs, this.clock);
+      this.derivedCache = deriveStats(this.state, this.state.buffs, this.clock);
     }
     return this.derivedCache;
   }
@@ -140,7 +146,7 @@ export class Simulation {
       dead: this.deathTimer > 0,
       deathTimer: this.deathTimer,
       derived: d,
-      buffs: this.buffs,
+      buffs: this.state.buffs,
       cooldowns: this.cooldowns,
     };
   }
@@ -197,9 +203,9 @@ export class Simulation {
     this.state.playtimeMs += TICK_MS;
 
     // buffs expire first so the derived sheet is correct for this whole tick
-    const before = this.buffs.length;
-    this.buffs = this.buffs.filter((b) => b.expiresAt > this.clock);
-    if (this.buffs.length !== before) this.invalidate();
+    const before = this.state.buffs.length;
+    this.state.buffs = this.state.buffs.filter((b) => b.expiresAt > this.clock);
+    if (this.state.buffs.length !== before) this.invalidate();
 
     const d = this.derived;
 
@@ -405,8 +411,8 @@ export class Simulation {
         for (const [key, value] of Object.entries(effect.stats) as [keyof Stats, number][]) {
           stats[key] = value * scale;
         }
-        this.buffs = this.buffs.filter((b) => b.talentId !== id);
-        this.buffs.push({ talentId: id, stats, expiresAt: this.clock + effect.durationMs });
+        this.state.buffs = this.state.buffs.filter((b) => b.talentId !== id);
+        this.state.buffs.push({ talentId: id, stats, expiresAt: this.clock + effect.durationMs });
         this.invalidate();
         events.push({ t: 'skill', id, damage: 0, heal: 0 });
         break;

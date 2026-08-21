@@ -12,7 +12,9 @@ import { powerCurve } from '../data/zones';
 import { BASE_BY_ID, type EquipSlot, type Item, itemStats } from '../data/items';
 import { PASSIVE_TALENTS } from '../data/skills';
 import { STAT_META, type StatKey, type Stats, addStats, emptyStats } from '../data/stats';
-import type { GameState } from './state';
+import type { BuffInstance, GameState } from './state';
+
+export type { BuffInstance };
 
 /** Unarmed fallback so a naked character can still make progress. */
 export const UNARMED = { attack: 3, swing: 2.0 };
@@ -149,12 +151,6 @@ export interface Derived {
   xpGain: number;
   /** Rough overall power, shown on the character sheet. */
   power: number;
-}
-
-export interface BuffInstance {
-  talentId: string;
-  stats: Partial<Stats>;
-  expiresAt: number;
 }
 
 export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 0): Derived {

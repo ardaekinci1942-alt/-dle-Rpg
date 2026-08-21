@@ -9,7 +9,23 @@
 
 import { freshSeed } from '../core/rng';
 import { EQUIP_SLOTS, type EquipSlot, type Item, type Rarity } from '../data/items';
+import type { Stats } from '../data/stats';
 import { ZONES } from '../data/zones';
+
+/**
+ * A temporary stat grant.
+ *
+ * `expiresAt` is measured against the save's `playtimeMs`, not wall-clock time
+ * and not a per-session counter. Playtime is the only clock that both persists
+ * across reloads and advances at exactly the rate the simulation does, so a
+ * ten-minute elixir survives the app being closed and cannot be extended by
+ * leaving the game shut.
+ */
+export interface BuffInstance {
+  talentId: string;
+  stats: Partial<Stats>;
+  expiresAt: number;
+}
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'aether-idle.save.v1';
@@ -99,6 +115,8 @@ export interface GameState {
   playtimeMs: number;
 
   hero: HeroState;
+  /** Buffs still running; persisted so a long elixir is not lost on reload. */
+  buffs: BuffInstance[];
   equipment: Record<EquipSlot, Item | null>;
   inventory: Item[];
   gold: number;
@@ -133,6 +151,7 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
     playtimeMs: 0,
 
     hero: { name, level: 1, xp: 0, hp: 0, talentPoints: 1, talents: {} },
+    buffs: [],
     equipment: emptyEquipment(),
     inventory: [],
     gold: 25,
@@ -191,6 +210,7 @@ export function migrate(raw: unknown): GameState | null {
     ...data,
     version: SAVE_VERSION,
     hero: { ...fresh.hero, ...data.hero, talents: { ...(data.hero.talents ?? {}) } },
+    buffs: Array.isArray(data.buffs) ? data.buffs : [],
     equipment: { ...fresh.equipment, ...(data.equipment ?? {}) },
     inventory: Array.isArray(data.inventory) ? data.inventory : [],
     progress: { ...fresh.progress, ...(data.progress ?? {}) },

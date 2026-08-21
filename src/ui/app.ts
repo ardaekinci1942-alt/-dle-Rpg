@@ -1,0 +1,195 @@
+/**
+ * The application shell.
+ *
+ * Owns the top bar, the tab bar and which screen is visible. Screens are built
+ * once and kept alive: rebuilding the battle screen on every tab switch would
+ * throw away its canvas and its animation state, and the others are cheap
+ * enough to keep around.
+ */
+
+import { fmt, fmtDuration } from '../core/format';
+import { xpToNext } from '../game/character';
+import type { Game } from '../game/game';
+import type { OfflineReport } from '../game/offline';
+import { OFFLINE_CAP_MS } from '../game/offline';
+import { type TranslationKey, t, tKey } from '../i18n';
+import { bar, h, pixelImg, replace } from './dom';
+import { iconUrl, itemRow, openModal } from './components';
+import { BattleScreen } from './screens/battle';
+import { CharacterScreen } from './screens/character';
+import { InventoryScreen } from './screens/inventory';
+import { ShopScreen } from './screens/shop';
+import { TalentsScreen } from './screens/talents';
+import { SettingsScreen } from './screens/settings';
+
+interface ScreenLike {
+  el: HTMLElement;
+  onShow?(): void;
+  onHide?(): void;
+  update?(): void;
+}
+
+type TabId = 'battle' | 'character' | 'inventory' | 'shop' | 'talents' | 'settings';
+
+const TABS: { id: TabId; label: TranslationKey; icon: string }[] = [
+  { id: 'battle', label: 'nav.battle', icon: 'sword' },
+  { id: 'character', label: 'nav.character', icon: 'chest' },
+  { id: 'inventory', label: 'nav.inventory', icon: 'lootbox' },
+  { id: 'shop', label: 'nav.shop', icon: 'gold' },
+  { id: 'talents', label: 'nav.talents', icon: 'staff' },
+  { id: 'settings', label: 'nav.settings', icon: 'scroll' },
+];
+
+export class App {
+  readonly el: HTMLElement;
+  private game: Game;
+  private screens: Record<TabId, ScreenLike>;
+  private current: TabId = 'battle';
+
+  private topbar: HTMLElement;
+  private tabbar: HTMLElement;
+
+  constructor(game: Game, onRestart: () => void) {
+    this.game = game;
+
+    this.screens = {
+      battle: new BattleScreen(game),
+      character: new CharacterScreen(game),
+      inventory: new InventoryScreen(game),
+      shop: new ShopScreen(game),
+      talents: new TalentsScreen(game),
+      settings: new SettingsScreen(game, onRestart),
+    };
+
+    this.topbar = h('div', { class: 'topbar' });
+    this.tabbar = h('nav', { class: 'tabbar' });
+
+    const screens = h('div', { class: 'screens' },
+      ...Object.values(this.screens).map((s) => s.el));
+
+    this.el = h('div', { class: 'app' },
+      this.tabbar,
+      h('div', { class: 'main', style: 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0' },
+        this.topbar,
+        screens,
+      ),
+    );
+
+    this.buildTabs();
+    this.renderTop();
+
+    game.emitter.on('changed', () => this.renderTop());
+    // The top bar shows gold and XP, which move constantly; refreshing it on
+    // every tick batch is cheap because it is only a handful of text nodes.
+    game.emitter.on('tick', () => this.renderTop());
+  }
+
+  private buildTabs(): void {
+    replace(this.tabbar, ...TABS.map((tab) =>
+      h('button', {
+        class: 'tab',
+        'data-tab': tab.id,
+        onclick: () => this.select(tab.id),
+      },
+        pixelImg(iconUrl(tab.icon), ''),
+        h('span', {}, t(tab.label)),
+      )));
+  }
+
+  select(id: TabId): void {
+    if (this.screens[this.current] && this.current !== id) {
+      this.screens[this.current].el.classList.remove('active');
+      this.screens[this.current].onHide?.();
+    }
+    this.current = id;
+    const screen = this.screens[id];
+    screen.el.classList.add('active');
+    screen.onShow?.();
+
+    for (const tab of this.tabbar.querySelectorAll<HTMLElement>('.tab')) {
+      tab.classList.toggle('active', tab.dataset.tab === id);
+    }
+    this.renderTop();
+  }
+
+  /** Re-applies every visible string after a language change. */
+  refreshLanguage(): void {
+    this.buildTabs();
+    for (const screen of Object.values(this.screens)) screen.update?.();
+    this.select(this.current);
+  }
+
+  private renderTop(): void {
+    const state = this.game.state;
+    const hero = state.hero;
+    const need = xpToNext(hero.level);
+
+    replace(this.topbar,
+      h('div', { class: 'hero-chip' },
+        h('div', { class: 'hero-level' }, String(hero.level)),
+        h('div', { class: 'hero-meta' },
+          h('div', { class: 'hero-name' }, hero.name),
+          h('div', { class: 'hero-xp' },
+            bar(Number.isFinite(need) ? hero.xp / need : 1, 'xp')),
+        ),
+      ),
+      h('div', { class: 'spacer' }),
+      h('div', { class: 'currency shards' },
+        pixelImg(iconUrl('shard'), ''), fmt(state.shards, 0)),
+      h('div', { class: 'currency gold' },
+        pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0)),
+    );
+  }
+}
+
+// --------------------------------------------------------------------------
+// offline summary
+// --------------------------------------------------------------------------
+export function showOfflineReport(report: OfflineReport): void {
+  const rows: HTMLElement[] = [
+    h('div', { class: 'row' },
+      h('span', { class: 'label' }, t('offline.kills')),
+      h('span', { class: 'value num' }, fmt(report.kills, 0))),
+    h('div', { class: 'row' },
+      h('span', { class: 'label' }, t('offline.gold')),
+      h('span', { class: 'value num' }, fmt(report.gold, 0))),
+    h('div', { class: 'row' },
+      h('span', { class: 'label' }, t('offline.xp')),
+      h('span', { class: 'value num' }, fmt(report.xp, 0))),
+  ];
+  if (report.levelsGained > 0) {
+    rows.push(h('div', { class: 'row' },
+      h('span', { class: 'label' }, t('offline.levels')),
+      h('span', { class: 'value num' }, `+${report.levelsGained}`)));
+  }
+  if (report.items.length) {
+    rows.push(h('div', { class: 'row' },
+      h('span', { class: 'label' }, t('offline.items')),
+      h('span', { class: 'value num' }, fmt(report.items.length, 0))));
+  }
+
+  const close = openModal({
+    title: t('offline.title'),
+    dismissable: false,
+    body: [
+      h('p', { class: 'dim small' }, t('offline.duration', { time: fmtDuration(report.elapsedMs) })),
+      report.cappedOut
+        ? h('p', { class: 'tiny faint' },
+            t('offline.capped', { hours: Math.round(OFFLINE_CAP_MS / 3600000) }))
+        : h('span', {}),
+      h('div', { class: 'panel tight' }, ...rows),
+      report.bestItem
+        ? h('div', {},
+            h('div', { class: 'panel-title' }, t('hero.bestItem')),
+            itemRow(report.bestItem, null))
+        : h('span', {}),
+      h('p', { class: 'tiny faint' }, t('offline.estimate')),
+    ],
+    actions: [h('button', { class: 'btn primary', onclick: () => close() }, t('offline.claim'))],
+  });
+}
+
+/** Resolves the localized zone name for a toast or heading. */
+export function zoneName(id: string): string {
+  return tKey(`zone.${id}`);
+}

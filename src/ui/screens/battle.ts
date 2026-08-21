@@ -1,0 +1,325 @@
+/**
+ * The battle screen.
+ *
+ * The canvas stage runs on its own animation frame; the DOM overlay around it
+ * only redraws when a value it shows actually changes. Health bars during a
+ * fast fight would otherwise mean rebuilding the whole overlay sixty times a
+ * second for text that mostly reads the same.
+ */
+
+import { clamp, fmt } from '../../core/format';
+import { ZONE_BY_ID, ZONES, zoneIndex } from '../../data/zones';
+import { TALENT_BY_ID, talentCooldown } from '../../data/skills';
+import { heroTierFor, heroWeaponArt } from '../../game/character';
+import type { CombatEvent } from '../../game/combat';
+import type { Game } from '../../game/game';
+import { BattleStage } from '../../render/battleStage';
+import { preloadZone } from '../../render/assets';
+import { enemiesOfZone, bossOfZone } from '../../data/enemies';
+import { t, tKey } from '../../i18n';
+import { bar, h, pixelImg, replace } from '../dom';
+import { iconUrl, openModal, toast } from '../components';
+
+export class BattleScreen {
+  readonly el: HTMLElement;
+  private game: Game;
+  private stage: BattleStage;
+  private canvas: HTMLCanvasElement;
+
+  private zoneName: HTMLElement;
+  private zoneStage: HTMLElement;
+  private enemyPlate: HTMLElement;
+  private heroPlate: HTMLElement;
+  private killTrack: HTMLElement;
+  private cooldownRow: HTMLElement;
+  private buffRow: HTMLElement;
+  private deathVeil: HTMLElement;
+  private modeBtn: HTMLButtonElement;
+
+  private raf = 0;
+  private lastTime = 0;
+  /** Signature of everything the overlay shows, so redraws stay rare. */
+  private overlaySig = '';
+
+  constructor(game: Game) {
+    this.game = game;
+    this.canvas = h('canvas', { id: 'stage' });
+
+    this.zoneName = h('div', { class: 'zone-name' });
+    this.zoneStage = h('div', { class: 'zone-stage' });
+    this.enemyPlate = h('div', { class: 'enemy-plate' });
+    this.heroPlate = h('div', { class: 'hero-plate' });
+    this.killTrack = h('div', { class: 'kill-track' });
+    this.cooldownRow = h('div', { class: 'cooldowns' });
+    this.buffRow = h('div', { class: 'buffs' });
+    this.deathVeil = h('div', { class: 'death-veil', style: 'display:none' });
+
+    this.modeBtn = h('button', {
+      class: 'btn',
+      onclick: () => {
+        const p = this.game.state.progress;
+        p.farming = !p.farming;
+        this.game.touch();
+        this.renderOverlay(true);
+      },
+    });
+
+    this.el = h('div', { class: 'screen' },
+      h('div', { class: 'stage-wrap' },
+        this.canvas,
+        h('div', { class: 'stage-overlay' },
+          h('div', { class: 'zone-head' },
+            h('div', {}, this.zoneName, this.zoneStage, this.buffRow),
+            this.enemyPlate,
+          ),
+          h('div', { class: 'stage-foot' },
+            h('div', {}, this.heroPlate, this.killTrack),
+            this.cooldownRow,
+          ),
+        ),
+        this.deathVeil,
+      ),
+      h('div', { class: 'battle-controls' },
+        this.modeBtn,
+        h('button', { class: 'btn', onclick: () => this.openTravel() },
+          pixelImg(iconUrl('scroll'), ''), t('battle.travel')),
+      ),
+    );
+
+    this.stage = new BattleStage(this.canvas);
+    this.applyOptions();
+
+    game.emitter.on('tick', ({ events }) => this.onTick(events));
+    game.emitter.on('changed', () => {
+      this.applyOptions();
+      this.renderOverlay(true);
+    });
+
+    window.addEventListener('resize', () => this.stage.resize());
+  }
+
+  private applyOptions(): void {
+    this.stage.options = {
+      reducedMotion: this.game.state.settings.reducedMotion,
+      showDamageNumbers: this.game.state.settings.showDamageNumbers,
+    };
+  }
+
+  onShow(): void {
+    this.stage.resize();
+    this.renderOverlay(true);
+    void this.preload();
+    if (!this.raf) {
+      this.lastTime = performance.now();
+      const loop = (time: number) => {
+        const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+        this.lastTime = time;
+        this.draw(dt, time / 1000);
+        this.raf = requestAnimationFrame(loop);
+      };
+      this.raf = requestAnimationFrame(loop);
+    }
+  }
+
+  onHide(): void {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  private async preload(): Promise<void> {
+    const zone = this.game.state.progress.zone;
+    const ids = [...enemiesOfZone(zone).map((e) => e.id), bossOfZone(zone).id];
+    await preloadZone(zone, ids);
+  }
+
+  private onTick(events: CombatEvent[]): void {
+    const snapshot = this.game.sim.snapshot();
+    this.stage.push(events, snapshot);
+
+    for (const event of events) {
+      switch (event.t) {
+        case 'levelUp':
+          toast(`${t('hero.level')} ${event.level}`, 'var(--gold)');
+          break;
+        case 'loot':
+          if (!event.autoSold && ['epic', 'legendary', 'mythic'].includes(event.item.rarity)) {
+            toast(tKey(`rarity.${event.item.rarity}`), `var(--${event.item.rarity})`);
+          }
+          break;
+        case 'zoneUnlocked':
+          toast(tKey(ZONE_BY_ID[event.zone].label), 'var(--arcane)');
+          break;
+        case 'travel':
+          void this.preload();
+          break;
+        case 'zoneCleared':
+          toast(event.runComplete
+            ? t('battle.runComplete')
+            : t('battle.zoneCleared', { zone: tKey(ZONE_BY_ID[event.zone].label) }), 'var(--gold)');
+          break;
+        default:
+          break;
+      }
+    }
+    this.renderOverlay(false);
+  }
+
+  private draw(dt: number, time: number): void {
+    const state = this.game.state;
+    this.stage.render(
+      dt,
+      this.game.sim.snapshot(),
+      state.progress.zone,
+      heroTierFor(state),
+      heroWeaponArt(state),
+      time,
+    );
+    this.renderLiveBars();
+  }
+
+  /** Health bars move every frame; they are updated by width, not rebuilt. */
+  private renderLiveBars(): void {
+    const snap = this.game.sim.snapshot();
+
+    const heroFill = this.heroPlate.querySelector<HTMLElement>('.bar-fill');
+    if (heroFill) heroFill.style.width = `${clamp(snap.heroHp / snap.heroMaxHp, 0, 1) * 100}%`;
+    const heroLabel = this.heroPlate.querySelector<HTMLElement>('.bar-label');
+    if (heroLabel) heroLabel.textContent = `${fmt(Math.max(0, snap.heroHp))} / ${fmt(snap.heroMaxHp)}`;
+
+    if (snap.enemy) {
+      const fill = this.enemyPlate.querySelector<HTMLElement>('.bar-fill');
+      if (fill) fill.style.width = `${clamp(snap.enemy.hp / snap.enemy.maxHp, 0, 1) * 100}%`;
+      const label = this.enemyPlate.querySelector<HTMLElement>('.bar-label');
+      if (label) label.textContent = `${fmt(Math.max(0, snap.enemy.hp))} / ${fmt(snap.enemy.maxHp)}`;
+    }
+
+    for (const el of this.cooldownRow.querySelectorAll<HTMLElement>('.cooldown')) {
+      const id = el.dataset.talent!;
+      const def = TALENT_BY_ID[id];
+      const rank = this.game.state.hero.talents[id] ?? 0;
+      const total = def ? talentCooldown(def, rank) : 1;
+      const left = snap.cooldowns[id] ?? 0;
+      const sweep = el.querySelector<HTMLElement>('.sweep');
+      if (sweep) sweep.style.height = `${clamp(left / total, 0, 1) * 100}%`;
+      el.classList.toggle('ready', left <= 0);
+    }
+
+    if (snap.dead) {
+      this.deathVeil.style.display = 'grid';
+      const seconds = Math.ceil(snap.deathTimer / 1000);
+      replace(this.deathVeil, h('div', {},
+        h('h2', {}, t('battle.defeated')),
+        h('p', { class: 'dim small' }, t('battle.reviving', { seconds })),
+      ));
+    } else if (this.deathVeil.style.display !== 'none') {
+      this.deathVeil.style.display = 'none';
+    }
+  }
+
+  /** Rebuilds the textual overlay, but only when something in it changed. */
+  private renderOverlay(force: boolean): void {
+    const state = this.game.state;
+    const snap = this.game.sim.snapshot();
+    const zone = ZONE_BY_ID[state.progress.zone] ?? ZONES[0];
+
+    const sig = [
+      zone.id, state.progress.stage, state.progress.kills, state.progress.bossActive,
+      state.progress.farming, snap.enemy?.def.id ?? '-', snap.buffs.map((b) => b.talentId).join(),
+      Object.keys(state.hero.talents).join(),
+    ].join('|');
+    if (!force && sig === this.overlaySig) return;
+    this.overlaySig = sig;
+
+    this.zoneName.textContent = tKey(zone.label);
+    this.zoneStage.textContent = t('battle.stageOf', { stage: state.progress.stage, total: zone.stages });
+
+    // -- enemy plate ------------------------------------------------------
+    if (snap.enemy) {
+      replace(this.enemyPlate,
+        h('div', { class: 'name' },
+          snap.enemy.boss ? h('span', { class: 'boss-tag' }, t('battle.boss')) : null,
+          tKey(snap.enemy.def.label),
+          h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${snap.enemy.level}`),
+        ),
+        bar(snap.enemy.hp / snap.enemy.maxHp, 'enemy-hp', ''),
+      );
+    } else {
+      replace(this.enemyPlate);
+    }
+
+    // -- hero plate -------------------------------------------------------
+    replace(this.heroPlate,
+      h('div', { class: 'name' }, state.hero.name,
+        h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${state.hero.level}`)),
+      bar(snap.heroHp / snap.heroMaxHp, 'hp', ''),
+    );
+
+    // -- kill track -------------------------------------------------------
+    const total = zone.killsPerStage;
+    const done = Math.min(state.progress.kills, total);
+    replace(this.killTrack,
+      h('div', { class: 'pips' },
+        ...Array.from({ length: total }, (_, i) =>
+          h('span', { class: `pip ${i < done ? 'on' : ''}` }))),
+      h('span', { class: 'tiny faint' },
+        state.progress.bossActive ? t('battle.bossIncoming') : t('battle.kills', { done, total })),
+    );
+
+    // -- cooldowns --------------------------------------------------------
+    const actives = Object.keys(state.hero.talents)
+      .filter((id) => TALENT_BY_ID[id]?.kind === 'active' && (state.hero.talents[id] ?? 0) > 0);
+    replace(this.cooldownRow, ...actives.map((id) =>
+      h('div', { class: 'cooldown', 'data-talent': id, title: tKey(TALENT_BY_ID[id].label) },
+        pixelImg(iconUrl(TALENT_BY_ID[id].icon), ''),
+        h('div', { class: 'sweep' }),
+      )));
+
+    // -- buffs ------------------------------------------------------------
+    replace(this.buffRow, ...snap.buffs.map((b) => {
+      // Not every buff comes from a talent - the elixir is a shop item.
+      const label = TALENT_BY_ID[b.talentId]?.label;
+      return h('div', { class: 'buff' }, label ? tKey(label) : t('shop.elixir'));
+    }));
+
+    // -- mode button ------------------------------------------------------
+    this.modeBtn.textContent = state.progress.farming ? t('battle.push') : t('battle.hold');
+    this.modeBtn.classList.toggle('primary', state.progress.farming);
+  }
+
+  // -- travel -------------------------------------------------------------
+  private openTravel(): void {
+    const state = this.game.state;
+    const current = zoneIndex(state.progress.zone);
+
+    const cards = ZONES.map((zone, i) => {
+      const unlocked = state.hero.level >= zone.levelReq;
+      const isCurrent = i === current;
+      return h('button', {
+        class: `zone-card ${isCurrent ? 'current' : ''} ${unlocked ? '' : 'locked'}`,
+        disabled: !unlocked || isCurrent,
+        onclick: () => {
+          if (this.game.sim.travelTo(zone.id)) {
+            this.game.touch();
+            this.renderOverlay(true);
+            void this.preload();
+            close();
+          }
+        },
+      },
+        h('div', { class: 'swatch', style: `background:${zone.accent}` }),
+        h('div', { class: 'info' },
+          h('div', { class: 'zone-title' }, tKey(zone.label)),
+          h('div', { class: 'tiny faint' },
+            isCurrent ? t('battle.currentZone')
+              : unlocked ? t('battle.stageOf', { stage: 1, total: zone.stages })
+              : t('battle.locked', { level: zone.levelReq })),
+        ),
+      );
+    });
+
+    const close = openModal({
+      title: t('battle.travel'),
+      body: h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, ...cards),
+    });
+  }
+}

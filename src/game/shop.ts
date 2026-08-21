@@ -8,7 +8,9 @@
  */
 
 import { Rng, hashString } from '../core/rng';
-import { BASE_BY_ID, type Item, type Rarity, RARITY, buyValue, sellValue } from '../data/items';
+import {
+  BASE_BY_ID, ITEM_BASES, type Item, type Rarity, RARITY, buyValue, sellValue,
+} from '../data/items';
 import { ZONE_BY_ID, ZONES, lootLevel } from '../data/zones';
 import { rollItem } from './loot';
 import type { GameState, ShopEntry } from './state';
@@ -55,13 +57,18 @@ export function rollStock(state: GameState, refreshIndex: number): ShopEntry[] {
   const ctx = { rng, nextUid: makeUidFactory(state) };
   const ilvl = shopItemLevel(state);
 
+  // Draw bases without replacement. Sampling independently makes duplicates
+  // common at six slots out of sixteen bases, and a shelf holding three
+  // identical gauntlets reads as a bug rather than as a random roll.
+  const bases = rng.shuffle(ITEM_BASES.map((b) => b.id));
+
   const entries: ShopEntry[] = [];
   for (let i = 0; i < SHOP_SLOTS; i++) {
     // The shop guarantees a floor of uncommon and one rare-or-better slot, so
     // it always reads as an upgrade path rather than vendor trash.
     const floor: Rarity = i === 0 ? 'rare' : 'uncommon';
     const rarity = rollShopRarity(rng, floor, state.hero.level);
-    const item = rollItem(ctx, { ilvl, rarity });
+    const item = rollItem(ctx, { ilvl, rarity, base: bases[i % bases.length] });
     entries.push({ item, price: buyValue(item), sold: false });
   }
   return entries;
