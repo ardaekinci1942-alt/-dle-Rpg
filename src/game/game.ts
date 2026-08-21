@@ -19,6 +19,9 @@ import { setLanguage } from '../i18n';
 import { type CombatEvent, Simulation, TICK_MS } from './combat';
 import { type OfflineReport, applyOffline } from './offline';
 import { refreshShop, shopNeedsRefresh } from './shop';
+import { refillQuests } from './quests';
+import { BEAT_BY_ZONE, EPILOGUE, PROLOGUE, type StoryBeat } from '../data/story';
+import { isRunComplete } from '../data/zones';
 import { type GameState, type Language, SAVE_KEY, createState, migrate } from './state';
 
 /** How often the save is written while playing. */
@@ -35,6 +38,8 @@ export interface GameEvents {
   tick: { events: CombatEvent[]; dt: number };
   /** Fired after any change the UI should redraw for. */
   changed: void;
+  /** A chapter card the shell should present. */
+  story: StoryBeat;
   saved: void;
   offline: OfflineReport;
 }
@@ -102,6 +107,7 @@ export class Game {
     this.sim = new Simulation(this.state, new Rng(this.state.rngState));
 
     if (shopNeedsRefresh(this.state, now)) refreshShop(this.state, now);
+    refillQuests(this.state);
     if (report) this.emitter.emit('offline', report);
     this.emitter.emit('changed', undefined);
     return report;
@@ -149,6 +155,13 @@ export class Game {
       refreshShop(this.state, now);
       this.emitter.emit('changed', undefined);
     }
+    if (refillQuests(this.state)) this.emitter.emit('changed', undefined);
+
+    const beat = this.pendingBeat();
+    if (beat) {
+      this.markBeatSeen(beat);
+      this.emitter.emit('story', beat);
+    }
 
     this.sinceSave += dt;
     if (this.sinceSave >= AUTOSAVE_MS) {
@@ -182,6 +195,30 @@ export class Game {
     await this.save();
     this.emitter.emit('changed', undefined);
     return true;
+  }
+
+  /**
+   * The story card owed to the player right now, if any.
+   *
+   * Read from state rather than fired on the travel event, so a beat missed
+   * because the app was closed mid-journey still plays on the next launch.
+   */
+  pendingBeat(): StoryBeat | null {
+    const seen = new Set(this.state.seenBeats);
+    if (!seen.has('prologue')) return PROLOGUE;
+
+    if (isRunComplete(this.state.progress.highestZone, this.state.progress.highestStage)
+        && !seen.has('epilogue')) {
+      return EPILOGUE;
+    }
+
+    const beat = BEAT_BY_ZONE[this.state.progress.zone];
+    return beat && !seen.has(beat.zone) ? beat : null;
+  }
+
+  markBeatSeen(beat: StoryBeat): void {
+    const key = beat.chapter === 0 ? 'prologue' : beat.chapter === 9 ? 'epilogue' : beat.zone;
+    if (!this.state.seenBeats.includes(key)) this.state.seenBeats.push(key);
   }
 
   /** Signals that gear, talents or settings changed and the UI should redraw. */

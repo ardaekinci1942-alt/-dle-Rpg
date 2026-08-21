@@ -701,6 +701,7 @@ export class Simulation {
   acquire(item: Item, events: CombatEvent[]): void {
     const state = this.state;
     state.lifetime.itemsFound++;
+    if (RARITY_INDEX[item.rarity] >= RARITY_INDEX.rare) state.lifetime.rareFinds++;
 
     const score = itemScore(item);
     if (score > state.lifetime.bestItemScore) {

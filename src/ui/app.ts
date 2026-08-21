@@ -15,10 +15,12 @@ import { OFFLINE_CAP_MS } from '../game/offline';
 import { type TranslationKey, t, tKey } from '../i18n';
 import { bar, h, pixelImg, replace } from './dom';
 import { iconUrl, itemRow, openModal } from './components';
+import { claimableCount } from '../game/quests';
+import type { StoryBeat } from '../data/story';
 import { BattleScreen } from './screens/battle';
 import { CharacterScreen } from './screens/character';
 import { InventoryScreen } from './screens/inventory';
-import { ShopScreen } from './screens/shop';
+import { TownScreen } from './screens/town';
 import { TalentsScreen } from './screens/talents';
 import { SettingsScreen } from './screens/settings';
 
@@ -29,13 +31,13 @@ interface ScreenLike {
   update?(): void;
 }
 
-type TabId = 'battle' | 'character' | 'inventory' | 'shop' | 'talents' | 'settings';
+type TabId = 'battle' | 'character' | 'inventory' | 'town' | 'talents' | 'settings';
 
 const TABS: { id: TabId; label: TranslationKey; icon: string }[] = [
   { id: 'battle', label: 'nav.battle', icon: 'sword' },
   { id: 'character', label: 'nav.character', icon: 'chest' },
   { id: 'inventory', label: 'nav.inventory', icon: 'lootbox' },
-  { id: 'shop', label: 'nav.shop', icon: 'gold' },
+  { id: 'town', label: 'nav.town', icon: 'gold' },
   { id: 'talents', label: 'nav.talents', icon: 'staff' },
   { id: 'settings', label: 'nav.settings', icon: 'scroll' },
 ];
@@ -56,7 +58,7 @@ export class App {
       battle: new BattleScreen(game),
       character: new CharacterScreen(game),
       inventory: new InventoryScreen(game),
-      shop: new ShopScreen(game),
+      town: new TownScreen(game),
       talents: new TalentsScreen(game),
       settings: new SettingsScreen(game, onRestart),
     };
@@ -78,10 +80,10 @@ export class App {
     this.buildTabs();
     this.renderTop();
 
-    game.emitter.on('changed', () => this.renderTop());
+    game.emitter.on('changed', () => { this.renderTop(); this.renderBadges(); });
     // The top bar shows gold and XP, which move constantly; refreshing it on
     // every tick batch is cheap because it is only a handful of text nodes.
-    game.emitter.on('tick', () => this.renderTop());
+    game.emitter.on('tick', () => { this.renderTop(); this.renderBadges(); });
   }
 
   private buildTabs(): void {
@@ -110,6 +112,7 @@ export class App {
       tab.classList.toggle('active', tab.dataset.tab === id);
     }
     this.renderTop();
+    this.renderBadges();
   }
 
   /** Re-applies every visible string after a language change. */
@@ -117,6 +120,28 @@ export class App {
     this.buildTabs();
     for (const screen of Object.values(this.screens)) screen.update?.();
     this.select(this.current);
+  }
+
+  /**
+   * A count on the town tab when contracts are ready to hand in.
+   *
+   * The reward is the only thing in the game that waits on the player rather
+   * than accruing on its own, so it needs a nudge from outside the screen.
+   */
+  private renderBadges(): void {
+    const ready = claimableCount(this.game.state);
+    const tab = this.tabbar.querySelector<HTMLElement>('.tab[data-tab="town"]');
+    if (!tab) return;
+    let badge = tab.querySelector<HTMLElement>('.badge');
+    if (ready <= 0) {
+      badge?.remove();
+      return;
+    }
+    if (!badge) {
+      badge = h('span', { class: 'badge' });
+      tab.appendChild(badge);
+    }
+    badge.textContent = String(ready);
   }
 
   private renderTop(): void {
@@ -134,8 +159,14 @@ export class App {
         ),
       ),
       h('div', { class: 'spacer' }),
-      h('div', { class: 'currency shards' },
-        pixelImg(iconUrl('shard'), ''), fmt(state.shards, 0)),
+      state.materials.dust > 0
+        ? h('div', { class: 'currency dust', title: tKey('mat.dust') },
+            pixelImg(iconUrl('mace'), ''), fmt(state.materials.dust, 0))
+        : null,
+      state.materials.essence > 0
+        ? h('div', { class: 'currency essence', title: tKey('mat.essence') },
+            pixelImg(iconUrl('shard'), ''), fmt(state.materials.essence, 0))
+        : null,
       h('div', { class: 'currency gold' },
         pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0)),
     );
@@ -186,6 +217,65 @@ export function showOfflineReport(report: OfflineReport): void {
       h('p', { class: 'tiny faint' }, t('offline.estimate')),
     ],
     actions: [h('button', { class: 'btn primary', onclick: () => close() }, t('offline.claim'))],
+  });
+}
+
+/**
+ * Story beats waiting to be read.
+ *
+ * Two can come due at once - the prologue and the first chapter both fire on a
+ * new game - and a modal simply replaces whatever is open, so without a queue
+ * the second card silently eats the first.
+ */
+const beatQueue: { beat: StoryBeat; onClose?: () => void }[] = [];
+let beatOpen = false;
+
+export function queueStoryBeat(beat: StoryBeat, onClose?: () => void): void {
+  beatQueue.push({ beat, onClose });
+  if (!beatOpen) drainBeats();
+}
+
+function drainBeats(): void {
+  const next = beatQueue.shift();
+  if (!next) {
+    beatOpen = false;
+    return;
+  }
+  beatOpen = true;
+  showStoryBeat(next.beat, () => {
+    next.onClose?.();
+    drainBeats();
+  });
+}
+
+/**
+ * A chapter card.
+ *
+ * Not dismissable by clicking away: it is the only place the game explains why
+ * any of this is happening, and it plays at most ten times in a whole run.
+ */
+export function showStoryBeat(beat: StoryBeat, onClose?: () => void): void {
+  const label = beat.chapter === 0
+    ? t('story.prologue.label')
+    : t('story.chapter', { n: beat.chapter });
+
+  const close = openModal({
+    title: tKey(beat.title),
+    dismissable: false,
+    body: [
+      h('div', { class: 'story-chapter' }, label),
+      ...tKey(beat.body).split('\n\n').map((para) => h('p', { class: 'story-body' }, para)),
+      h('div', { class: 'story-objective' },
+        h('span', { class: 'tiny faint' }, t('story.objective')),
+        h('span', {}, tKey(beat.objective)),
+      ),
+    ],
+    actions: [
+      h('button', {
+        class: 'btn primary',
+        onclick: () => { close(); onClose?.(); },
+      }, beat.chapter === 0 ? t('story.begin') : t('story.continue')),
+    ],
   });
 }
 

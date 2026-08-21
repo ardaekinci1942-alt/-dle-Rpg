@@ -13,6 +13,7 @@ import {
   BASE_BY_ID, type BuildTag, type EquipSlot, type Item, SET_BY_ID, itemStats, weaponSwing,
 } from '../data/items';
 import { PASSIVE_TALENTS } from '../data/skills';
+import { FORGE_UPGRADES } from '../data/upgrades';
 import {
   STAT_AFFINITY, STAT_META, type StatKey, type Stats, addStats, emptyStats,
 } from '../data/stats';
@@ -164,6 +165,22 @@ export function setStats(equipment: Record<EquipSlot, Item | null>, level: numbe
   return out;
 }
 
+/**
+ * Permanent smithy upgrades bought with gold.
+ *
+ * Percent stats only, so however deep the ladder goes it can never outrun the
+ * caps combat clamps to - the sink absorbs unlimited income without breaking
+ * the difficulty curve.
+ */
+export function forgeStats(levels: Record<string, number>): Partial<Stats> {
+  const out = emptyStats();
+  for (const def of FORGE_UPGRADES) {
+    const level = levels[def.id] ?? 0;
+    if (level > 0) out[def.stat] += def.perLevel * Math.min(level, def.maxLevel);
+  }
+  return out;
+}
+
 /** Permanent multipliers bought with aether after an ascension. */
 export const ASCENSION_BONUSES: Record<string, { label: string; icon: string; perPoint: Partial<Stats> }> = {
   aether_might: { label: 'ascend.might', icon: 'sword', perPoint: { attackPct: 0.05 } },
@@ -244,6 +261,7 @@ export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 
   addStats(sourced, equipmentStats(state.equipment));
   addStats(sourced, talentStats(state.hero.talents, state.hero.level));
   addStats(sourced, setStats(state.equipment, state.hero.level));
+  addStats(sourced, forgeStats(state.forge));
   addStats(sourced, ascensionStats(state.ascension.bonuses));
   for (const buff of buffs) {
     if (buff.expiresAt > now) addStats(sourced, buff.stats);

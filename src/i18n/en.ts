@@ -452,6 +452,111 @@ export const en = {
   'hero.build': 'Build',
   'hero.sets': 'Set bonuses',
   'hero.elemental': 'Elemental',
+
+  // -- town --------------------------------------------------------------
+  'nav.town': 'Town',
+  'town.shop': 'Market',
+  'town.smithy': 'Smithy',
+  'town.quests': 'Contracts',
+
+  'mat.dust': 'Iron Dust',
+  'mat.essence': 'Aether Essence',
+
+  // -- quests ------------------------------------------------------------
+  'quest.intro': 'Three contracts at a time. Finish one and another is posted.',
+  'quest.claim': 'Claim',
+  'quest.inProgress': 'In progress',
+  'quest.claimed': 'Contract paid: {gold} gold',
+  'quest.completed': '{count} contracts completed',
+  'quest.cull': 'Slay {n} enemies',
+  'quest.hunt': 'Bring down {n} bosses',
+  'quest.delve': 'Reach stage {n}',
+  'quest.collector': 'Find {n} rare or better items',
+  'quest.patron': 'Put {n} gold back into the world',
+  'quest.scrapper': 'Break down {n} items',
+  'quest.smith': 'Enhance a worn item to +{n}',
+  'quest.ascendant': 'Reach level {n}',
+
+  // -- smithy ------------------------------------------------------------
+  'forge.intro': 'Gold spent here never wears out. Every level is permanent.',
+  'forge.upgrades': 'Permanent work',
+  'forge.level': 'Level {level}',
+  'forge.max': 'Max',
+  'forge.enhance': 'Enhancement',
+  'forge.nothingWorn': 'Equip something first.',
+  'forge.maxPlus': 'Fully enhanced',
+  'forge.needDust': 'Not enough iron dust',
+  'forge.needEssence': 'Not enough aether essence',
+  'forge.salvage': 'Salvage',
+  'forge.salvageHint': 'Break gear down for dust and essence instead of selling it. Locked, set and unique items are never touched.',
+  'forge.salvaged': 'Broke down {count} items: {dust} dust, {essence} essence',
+  'forge.reforgeHint': 'Re-roll every modifier on this item',
+  'forge.reforged': 'Reforged: quality {before}% → {after}%',
+  'forge.edge': 'Edge',
+  'forge.edge.desc': 'Sharpens every weapon you will ever hold.',
+  'forge.plating': 'Plating',
+  'forge.plating.desc': 'Thickens every plate you will ever wear.',
+  'forge.vigor': 'Vigour',
+  'forge.vigor.desc': 'Deepens the well you fight out of.',
+  'forge.tempo': 'Tempo',
+  'forge.tempo.desc': 'Shortens the space between swings.',
+  'forge.aim': 'Aim',
+  'forge.aim.desc': 'Finds the gap more often.',
+  'forge.cruelty': 'Cruelty',
+  'forge.cruelty.desc': 'Makes the found gap cost more.',
+  'forge.avarice': 'Avarice',
+  'forge.avarice.desc': 'The dead carry more than they used to.',
+  'forge.fortune': 'Fortune',
+  'forge.fortune.desc': 'What they carry is worth keeping.',
+  'forge.study': 'Study',
+  'forge.study.desc': 'You learn faster from every fight.',
+
+  // -- story -------------------------------------------------------------
+  'story.chapter': 'Chapter {n}',
+  'story.prologue.label': 'Prologue',
+  'story.objective': 'Your task',
+  'story.begin': 'Begin',
+  'story.continue': 'Onward',
+
+  'story.prologue.title': 'The Aether Is Receding',
+  'story.prologue.body': 'The current that feeds the world runs thinner every season. The villages nearest the drain went quiet first — no battle, no bodies, only doors left open.\n\nYou are the last still marked by the aether, the last who can walk the current where it runs. Walk it to wherever it is going.',
+  'story.prologue.objective': 'Follow the current to its end.',
+
+  'story.meadows.title': 'Whispering Meadows',
+  'story.meadows.body': 'The current runs shallow here, close enough to the surface that the grass still glows at dusk. The animals have gone wrong with it — thin, sleepless, hungry in a way animals are not.\n\nA bandit camp has taken the crossing east. They are not the problem. They are in the way.',
+  'story.meadows.objective': 'Cut a path east, to the Thornwood.',
+
+  'story.thornwood.title': 'The Thornwood',
+  'story.thornwood.body': 'The trees have turned inward, growing back toward their own roots. The goblins here were farmers once; they will tell you, if you let them talk, that something below has been drinking.\n\nThey are right. The current dips underground at the far edge of the wood.',
+  'story.thornwood.objective': 'Find where the current goes under.',
+
+  'story.crypt.title': 'Sunken Crypt',
+  'story.crypt.body': 'The dead followed the current down and never finished the journey. They are not hostile so much as busy — still walking a road that stopped existing.\n\nThe vault at the bottom collapsed a long time ago. Whatever the builders were guarding, they were guarding it from below.',
+  'story.crypt.objective': 'Reach the collapsed vault.',
+
+  'story.wastes.title': 'Ember Wastes',
+  'story.wastes.body': 'Where the drain surfaces again it comes up burning. Nothing here was made for fire; it simply stopped having a choice.\n\nThe line of scorched ground runs east as far as you can see, and it is perfectly straight. Nothing natural is straight.',
+  'story.wastes.objective': 'Cross the burn-line.',
+
+  'story.frostpeak.title': 'Frostpeak',
+  'story.frostpeak.body': 'Above the drain the world has stopped moving altogether. Cold is what is left when the current is taken out of a place.\n\nSomething enormous is frozen into the ridge. It was walking downhill when it stopped.',
+  'story.frostpeak.objective': 'Climb to the break in the ridge.',
+
+  'story.abyss.title': 'Abyssal Depths',
+  'story.abyss.body': 'The current pours over the edge and down into water that has never been lit. The things living in it grew around the light, the way roots grow around a stone.\n\nThey have been fed for a long time. They are not glad to see the source of it walking past.',
+  'story.abyss.objective': 'Descend with the current.',
+
+  'story.spire.title': 'The Shattered Spire',
+  'story.spire.body': 'Someone built this. Rings of worked stone around the current, holding it the way a hand holds water.\n\nIt failed. The failure is what you have been walking through for weeks. The people still here are guarding a thing they already lost.',
+  'story.spire.objective': 'Reach the top of the Spire.',
+
+  'story.throne.title': 'Aether Throne',
+  'story.throne.body': 'The end of the current. Everything the world has been losing arrives here and does not leave.\n\nThere is a seat at the centre of it, and something in the seat, and it has been there long enough that you cannot tell where one stops.',
+  'story.throne.objective': 'Find what sits at the drain.',
+
+  'story.epilogue.title': 'What Was Left in the Seat',
+  'story.epilogue.body': 'It was not stealing the aether. It was the one who tried to hold it — and holding is all it has done since, long past the point of being anyone.\n\nWhen it falls, the current lets go. It takes you with it, back down the whole length of the road, to grass that still glows at dusk.\n\nYou are marked deeper than before. You will be stronger the next time you walk it. That, it turns out, is the shape of the thing.',
+  'story.epilogue.objective': 'Ascend, and walk it again.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

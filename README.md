@@ -38,6 +38,16 @@ npm run dev          # http://localhost:5173
   sheet names the archetype your gear adds up to.
 - **Talents**: passive ranks plus auto-cast abilities on cooldown, grouped into
   the four branches.
+- **A smithy that never runs out.** Nine permanent upgrades on a geometric cost
+  ladder, gear enhancement to +15, salvage for iron dust and aether essence,
+  and reforging to re-roll an item's modifiers when it lands wrong.
+- **Contracts.** Three at a time, replaced as you finish them, so there is
+  always something specific to be working toward.
+- **A story with an ending.** A prologue, a chapter for every zone, and an
+  epilogue that explains what ascension actually is.
+- **Everything animates.** Idle, walk, attack, hurt and death for every
+  creature, with blade arcs, impact rings, ground shockwaves and rarity-coloured
+  loot beams.
 - **A merchant** with rotating stock keyed to your progress, a paid reroll that
   climbs in price, consumables, and a shard cache that always holds an epic or
   better.

@@ -12,7 +12,7 @@ import './ui/styles.css';
 import { Game } from './game/game';
 import { detectLanguage, setLanguage } from './i18n';
 import { preloadCore } from './render/assets';
-import { App, showOfflineReport } from './ui/app';
+import { App, queueStoryBeat, showOfflineReport } from './ui/app';
 import { showTitle } from './ui/screens/title';
 import type { Language } from './game/state';
 
@@ -50,8 +50,22 @@ async function boot(): Promise<void> {
   const begin = (report: ReturnType<Game['catchUp']>) => {
     mount();
     game.start();
-    if (report && (report.kills > 0 || report.gold > 0)) showOfflineReport(report);
+
+    // The prologue comes before the offline summary: a returning player should
+    // be told what the run is about before being told how it went.
+    const beat = game.pendingBeat();
+    const summary = () => {
+      if (report && (report.kills > 0 || report.gold > 0)) showOfflineReport(report);
+    };
+    if (beat) {
+      game.markBeatSeen(beat);
+      queueStoryBeat(beat, summary);
+    } else {
+      summary();
+    }
   };
+
+  game.emitter.on('story', (beat) => queueStoryBeat(beat));
 
   showTitle(isNew ? null : game.state, {
     onContinue: () => begin(game.catchUp()),

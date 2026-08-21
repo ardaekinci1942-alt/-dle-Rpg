@@ -31,7 +31,8 @@ tools/art/       art pipeline (pixel.py, creatures.py, icons.py, scenery.py)
 public/assets/   generated PNGs + manifest.json (regenerate, do not hand-edit)
 src/core/        rng, formatting, storage, event bus
 src/data/        item bases/affixes, enemies, zones, talents, stat vocabulary
-src/game/        simulation: combat, loot, character, shop, offline, ascension
+src/game/        simulation: combat, loot, character, shop, smithy, quests,
+                 offline, ascension
 src/render/      canvas battle stage and the asset loader
 src/ui/          shell, screens, shared components, the whole design system
 electron/        desktop shell
@@ -92,6 +93,30 @@ affixes that define a build stop mattering.
 what the player *chose* - gear, talents, sets, buffs - and never from the stats
 levelling hands out. Levels grant vitality to everyone; including them makes
 every character in the game read as a defensive build.
+
+**Gold must always have somewhere to go.** The smithy's upgrade ladder is
+geometric (`upgradeCost`), so it absorbs any income at any depth. Every entry
+grants a *percentage* stat, which is what lets the ladder run forever without
+outrunning the caps combat clamps to. A game where income climbs and the sinks
+do not is a game where the number in the corner stops meaning anything within
+an hour.
+
+**Quest progress is derived, never incremented.** `questProgress` reads the
+counters the simulation already keeps. An event handler that tallies separately
+cannot survive offline catch-up, where no per-kill handler runs at all. Goals
+that can go *down* - a stage, a best `+N` - are measured against a level rather
+than a delta, or they go negative and stick.
+
+**Every zone has a chapter.** `src/data/story.ts` carries one beat per zone
+plus a prologue and an epilogue, and `tests/i18n.test.ts` fails if a zone has
+none. An idle game asks for hours of unattended time; without a reason to be in
+these zones the loop is a number going up next to a picture of a wolf.
+
+**Animation is generated, not hand-drawn.** Every creature ships as one
+22-frame strip (idle, walk, attack, hurt, die) rendered by posing the same
+painters. `Pose` is the whole rig: a limb is an endpoint swung about a joint.
+The runtime clip table in `src/render/anim.ts` must match `CLIPS` in
+`tools/art/forge.py`; a test reads the manifest and fails if they drift.
 
 **Fights are packs.** Up to `MAX_PACK` enemies at once. The hero focuses the
 front one; cleaves, lightning arcs and thorns reach the rest. Packs are what

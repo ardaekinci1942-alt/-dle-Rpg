@@ -87,3 +87,45 @@ describe('t()', () => {
     expect(t('nope.not.a.key' as never)).toBe('nope.not.a.key');
   });
 });
+
+describe('new content has strings', () => {
+  const has = (key: string) => enKeys.includes(key);
+
+  it('quests', async () => {
+    const { QUEST_TEMPLATES } = await import('../src/data/quests');
+    for (const q of QUEST_TEMPLATES) expect(has(q.label), `missing ${q.label}`).toBe(true);
+  });
+
+  it('forge upgrades', async () => {
+    const { FORGE_UPGRADES } = await import('../src/data/upgrades');
+    for (const u of FORGE_UPGRADES) {
+      expect(has(u.label), `missing ${u.label}`).toBe(true);
+      expect(has(u.description), `missing ${u.description}`).toBe(true);
+    }
+  });
+
+  it('every story beat, including the prologue and epilogue', async () => {
+    const { CHAPTERS, EPILOGUE, PROLOGUE } = await import('../src/data/story');
+    for (const beat of [PROLOGUE, ...CHAPTERS, EPILOGUE]) {
+      expect(has(beat.title), `missing ${beat.title}`).toBe(true);
+      expect(has(beat.body), `missing ${beat.body}`).toBe(true);
+      expect(has(beat.objective), `missing ${beat.objective}`).toBe(true);
+    }
+  });
+
+  it('a chapter exists for every zone, so no zone is unexplained', async () => {
+    const { BEAT_BY_ZONE } = await import('../src/data/story');
+    for (const zone of ZONES) {
+      expect(BEAT_BY_ZONE[zone.id], `${zone.id} has no chapter`).toBeDefined();
+    }
+  });
+
+  it('sets and uniques', async () => {
+    const { SETS, UNIQUES } = await import('../src/data/items');
+    for (const s of SETS) expect(has(s.label), `missing ${s.label}`).toBe(true);
+    for (const u of UNIQUES) {
+      expect(has(u.label), `missing ${u.label}`).toBe(true);
+      expect(has(u.flavor), `missing ${u.flavor}`).toBe(true);
+    }
+  });
+});

@@ -9,6 +9,7 @@
 
 import { freshSeed } from '../core/rng';
 import { EQUIP_SLOTS, type EquipSlot, type Item, type Rarity } from '../data/items';
+import type { ActiveQuest } from './quests';
 import type { Stats } from '../data/stats';
 import { ZONES } from '../data/zones';
 
@@ -88,12 +89,26 @@ export interface SettingsState {
 
 export interface LifetimeStats {
   totalGold: number;
+  goldSpent: number;
   totalXp: number;
   itemsFound: number;
   itemsSold: number;
+  itemsSalvaged: number;
+  reforges: number;
+  /** Rare-or-better drops, which one quest line counts. */
+  rareFinds: number;
+  questsDone: number;
   deaths: number;
   bestItemScore: number;
   bestItemUid: string | null;
+}
+
+/** Crafting materials, earned by breaking gear down rather than selling it. */
+export interface Materials {
+  /** Iron dust: enhancement fuel, drops from anything. */
+  dust: number;
+  /** Aether essence: re-rolls affixes, only comes off rare and better. */
+  essence: number;
 }
 
 export interface AscensionState {
@@ -121,8 +136,15 @@ export interface GameState {
   inventory: Item[];
   gold: number;
   shards: number;
+  materials: Materials;
+  /** Permanent smithy upgrade levels, keyed by upgrade id. */
+  forge: Record<string, number>;
 
   progress: ProgressState;
+  /** The quest board; always topped up to QUEST_SLOTS. */
+  quests: ActiveQuest[];
+  /** Story beats already shown, so a chapter card plays once. */
+  seenBeats: string[];
   shop: ShopState;
   settings: SettingsState;
   lifetime: LifetimeStats;
@@ -156,6 +178,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
     inventory: [],
     gold: 25,
     shards: 0,
+    materials: { dust: 0, essence: 0 },
+    forge: {},
 
     progress: {
       zone: ZONES[0].id,
@@ -168,6 +192,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
       bossKills: 0,
       farming: false,
     },
+    quests: [],
+    seenBeats: [],
     shop: {
       stock: [],
       refreshAt: 0,
@@ -185,7 +211,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
       showDamageNumbers: true,
     },
     lifetime: {
-      totalGold: 0, totalXp: 0, itemsFound: 0, itemsSold: 0,
+      totalGold: 0, goldSpent: 0, totalXp: 0, itemsFound: 0, itemsSold: 0,
+      itemsSalvaged: 0, reforges: 0, rareFinds: 0, questsDone: 0,
       deaths: 0, bestItemScore: 0, bestItemUid: null,
     },
     ascension: { count: 0, points: 0, bonuses: {} },
@@ -215,6 +242,7 @@ function migrateItem(item: Item | null | undefined): Item | null {
     rolls: item.rolls && typeof item.rolls === 'object' ? item.rolls : {},
     affixes: Array.isArray(item.affixes) ? item.affixes : [],
     ilvl: Math.max(1, Math.floor(item.ilvl ?? 1)),
+    plus: Math.max(0, Math.floor(item.plus ?? 0)),
   };
 }
 
@@ -233,6 +261,8 @@ export function migrate(raw: unknown): GameState | null {
     equipment: { ...fresh.equipment, ...(data.equipment ?? {}) },
     inventory: Array.isArray(data.inventory) ? data.inventory : [],
     progress: { ...fresh.progress, ...(data.progress ?? {}) },
+    quests: Array.isArray(data.quests) ? data.quests : [],
+    seenBeats: Array.isArray(data.seenBeats) ? data.seenBeats : [],
     shop: {
       ...fresh.shop,
       ...(data.shop ?? {}),
@@ -241,6 +271,8 @@ export function migrate(raw: unknown): GameState | null {
     },
     settings: { ...fresh.settings, ...(data.settings ?? {}) },
     lifetime: { ...fresh.lifetime, ...(data.lifetime ?? {}) },
+    materials: { ...fresh.materials, ...(data.materials ?? {}) },
+    forge: { ...(data.forge ?? {}) },
     ascension: {
       ...fresh.ascension,
       ...(data.ascension ?? {}),

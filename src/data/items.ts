@@ -18,6 +18,7 @@
  */
 
 import { STAT_META, type StatKey, type Stats } from './stats';
+import { plusMultiplier } from './upgrades';
 import { powerCurve } from './zones';
 
 /** Inclusive [min, max] band a rolled value is drawn from. */
@@ -358,6 +359,8 @@ export interface Item {
   affixes: RolledAffix[];
   set?: string;
   unique?: string;
+  /** Smithy enhancement level; multiplies everything the item grants. */
+  plus?: number;
   locked?: boolean;
 }
 
@@ -392,6 +395,10 @@ export function itemStats(item: Item): Partial<Stats> {
   const out: Partial<Stats> = {};
   if (!base) return out;
 
+  // Enhancement scales the finished item rather than any one source, so a +10
+  // is worth the same fraction on a plain base as on a perfectly rolled one.
+  const plus = plusMultiplier(item.plus ?? 0);
+
   const power = RARITY[item.rarity].power;
   const unique = item.unique ? UNIQUE_BY_ID[item.unique] : undefined;
   const implicitMult = unique?.implicitMult ?? 1;
@@ -417,6 +424,10 @@ export function itemStats(item: Item): Partial<Stats> {
       const amount = value === 0 ? ilvlScale(key, item.ilvl) * 1.6 : value;
       out[key] = (out[key] ?? 0) + amount;
     }
+  }
+
+  if (plus !== 1) {
+    for (const key of Object.keys(out) as StatKey[]) out[key] = (out[key] ?? 0) * plus;
   }
   return out;
 }
@@ -493,7 +504,8 @@ export function itemScore(item: Item): number {
 
 export function sellValue(item: Item): number {
   const scale = Math.pow(powerCurve(item.ilvl), 0.72);
-  const bonus = (item.set ? 1.4 : 1) * (item.unique ? 2.2 : 1);
+  const bonus = (item.set ? 1.4 : 1) * (item.unique ? 2.2 : 1)
+    * (1 + (item.plus ?? 0) * 0.2);
   return Math.max(1, Math.round(
     scale * 6 * RARITY[item.rarity].value * (1 + item.affixes.length * 0.12) * bonus));
 }
