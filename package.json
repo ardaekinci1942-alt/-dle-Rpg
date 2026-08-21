@@ -20,7 +20,8 @@
     "electron:linux": "npm run build && electron-builder --linux",
     "cap:sync": "npm run build && cap sync",
     "cap:ios": "npm run build && cap sync ios && cap open ios",
-    "cap:android": "npm run build && cap sync android && cap open android"
+    "cap:android": "npm run build && cap sync android && cap open android",
+    "bundle": "npm run build && node tools/bundle.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.0",

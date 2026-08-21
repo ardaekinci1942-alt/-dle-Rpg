@@ -10,6 +10,17 @@
 
 const BASE = import.meta.env.BASE_URL ?? './';
 
+/**
+ * Assets inlined as data URIs by `tools/bundle.mjs`.
+ *
+ * The single-file build has no server to fetch from, and the paths the game
+ * asks for are built at runtime rather than written as literals, so a bundler
+ * cannot rewrite them. A lookup table injected ahead of the app closes that
+ * gap without the rest of the code knowing which build it is running in.
+ */
+const INLINE: Record<string, string> | undefined =
+  (globalThis as { __AETHER_ASSETS__?: Record<string, string> }).__AETHER_ASSETS__;
+
 const cache = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<HTMLImageElement>>();
 
@@ -32,7 +43,7 @@ function makePlaceholder(): HTMLImageElement {
 }
 
 export function assetUrl(path: string): string {
-  return `${BASE}assets/${path}`;
+  return INLINE?.[path] ?? `${BASE}assets/${path}`;
 }
 
 export function loadImage(path: string): Promise<HTMLImageElement> {

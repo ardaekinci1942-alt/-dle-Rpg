@@ -49,6 +49,7 @@ electron/        desktop shell
 | `npm run electron:dev` | desktop shell against the dev server |
 | `npm run electron:build` | packaged desktop build into `release/` |
 | `npm run cap:ios` / `cap:android` | sync the bundle and open the native project |
+| `npm run bundle` | fold the whole game into one self-contained `aether-idle.html` |
 
 ## Rules the code depends on
 
@@ -75,10 +76,27 @@ catch-up replays the same code, so a reward earned while away is a reward the
 player would have earned live. All randomness comes from the save's seeded
 `Rng`, never `Math.random`.
 
-**Items are structured, not baked.** An item is `{base, rarity, ilvl,
-affixes}`; its stats and its name are both derived at read time. That is what
-lets a balance patch retune every item that already exists, and what lets one
-save render in either language.
+**Items are structured, not baked.** An item is `{base, rarity, ilvl, rolls,
+affixes, set?, unique?}`; its stats, name and quality are all derived at read
+time. That is what lets a balance patch retune every item that already exists,
+and what lets one save render in either language.
+
+**Bases roll, not just affixes.** Every base declares stat *bands* - including
+a weapon's swing time - and each drop rolls inside them. Two swords of the same
+rarity and item level are not the same sword. Rarity sets a floor under every
+roll and multiplies *flat* power only: percentages have hard caps, so
+multiplying those as well hands one base most of the cap for free and the
+affixes that define a build stop mattering.
+
+**A build is read, never declared.** `dominantBuild()` names the archetype from
+what the player *chose* - gear, talents, sets, buffs - and never from the stats
+levelling hands out. Levels grant vitality to everyone; including them makes
+every character in the game read as a defensive build.
+
+**Fights are packs.** Up to `MAX_PACK` enemies at once. The hero focuses the
+front one; cleaves, lightning arcs and thorns reach the rest. Packs are what
+keep the kill counter moving at an idle game's rate, and what gives area
+effects something to be good at.
 
 **Enemy ids are filenames.** `tests/assets.test.ts` checks every enemy, icon
 and zone id against the art pipeline's manifest. Renaming an enemy without

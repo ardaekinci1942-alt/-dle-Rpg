@@ -1,0 +1,75 @@
+/**
+ * Single-file build.
+ *
+ * Folds the production bundle into one self-contained .html: the stylesheet
+ * and script are inlined, and every PNG becomes a data URI in a lookup table
+ * the asset loader consults before falling back to a URL.
+ *
+ * That table exists because the game builds asset paths at runtime
+ * (`sprites/${id}.png`), so no bundler can rewrite them into imports. It is
+ * the difference between a build that needs a web server and one that runs
+ * from a file, an email attachment, or an artifact page.
+ *
+ *   npm run build && node tools/bundle.mjs [out.html]
+ */
+
+import { readFile, readdir, writeFile, stat } from 'node:fs/promises';
+import { join, relative, extname } from 'node:path';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const DIST = join(ROOT, 'dist');
+const ASSETS = join(DIST, 'assets');
+const OUT = process.argv[2] ?? join(ROOT, 'aether-idle.html');
+
+const MIME = { '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+async function walk(dir) {
+  const out = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...await walk(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+const files = await walk(ASSETS);
+const inline = {};
+let assetBytes = 0;
+
+for (const file of files) {
+  if (extname(file) !== '.png') continue;
+  // Keys match what `assetUrl` is asked for: paths relative to assets/.
+  const key = relative(ASSETS, file).split(/[\\/]/).join('/');
+  const buf = await readFile(file);
+  assetBytes += buf.length;
+  inline[key] = `data:${MIME['.png']};base64,${buf.toString('base64')}`;
+}
+
+let html = await readFile(join(DIST, 'index.html'), 'utf8');
+
+// Inline the stylesheet.
+const cssMatch = html.match(/<link[^>]+href="([^"]+\.css)"[^>]*>/);
+if (cssMatch) {
+  const css = await readFile(join(DIST, cssMatch[1].replace(/^\.?\//, '')), 'utf8');
+  html = html.replace(cssMatch[0], `<style>${css}</style>`);
+}
+
+// Inline the script, after the asset table so the loader sees it on first read.
+const jsMatch = html.match(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/);
+if (!jsMatch) throw new Error('no module script found in dist/index.html');
+const js = await readFile(join(DIST, jsMatch[1].replace(/^\.?\//, '')), 'utf8');
+
+const table = `<script>window.__AETHER_ASSETS__=${JSON.stringify(inline)};</script>`;
+html = html.replace(jsMatch[0], `${table}\n<script type="module">${js}</script>`);
+
+// The favicon and manifest have nowhere to resolve to in a single file.
+html = html.replace(/<link rel="manifest"[^>]*>/, '');
+const icon = inline['ui/emblem.png'];
+if (icon) html = html.replace(/<link rel="(icon|apple-touch-icon)"[^>]*>/g,
+  (m) => m.replace(/href="[^"]*"/, `href="${icon}"`));
+
+await writeFile(OUT, html, 'utf8');
+const size = (await stat(OUT)).size;
+console.log(`${relative(ROOT, OUT)}  ${(size / 1024 / 1024).toFixed(2)} MB`
+  + `  (${files.length} assets, ${(assetBytes / 1024).toFixed(0)} KB raw)`);

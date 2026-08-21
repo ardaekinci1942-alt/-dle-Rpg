@@ -26,7 +26,7 @@ const SPRITE = 96;
  * phone in portrait and a desktop window. Wide enough to hold the hero and a
  * pack of three without them stacking into one blob.
  */
-const LOGICAL_W = 250;
+const LOGICAL_W = 360;
 const MAX_SCALE = 4;
 /** Where the characters stand, as a fraction of the logical height. */
 const GROUND_FRACTION = 0.80;
@@ -142,8 +142,8 @@ export class BattleStage {
   /** Where a pack member stands, and how large it draws. */
   private slotPlacement(slot: number): { x: number; y: number; scale: number } {
     const depth = [0, 1, 2][clamp(slot, 0, 2)];
-    const xs = [0.60, 0.79, 0.90];
-    const scales = [1.0, 0.84, 0.72];
+    const xs = [0.58, 0.76, 0.90];
+    const scales = [1.0, 0.86, 0.74];
     return {
       x: Math.round(this.w * xs[depth]),
       y: this.groundY - depth * 7,

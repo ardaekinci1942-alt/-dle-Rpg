@@ -80,7 +80,10 @@ const SAVE = () => {
   const claim = page.locator('.modal-foot .btn.primary');
   if (await claim.count()) await claim.first().click();
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${OUT}/20-geared-battle.png` });
+  for (let i = 0; i < 5; i++) {
+    await page.screenshot({ path: `${OUT}/20-geared-battle-${i}.png` });
+    await page.waitForTimeout(1400);
+  }
 
   for (const [tab, name] of [['character', '21-geared-hero'], ['inventory', '22-geared-bag'], ['settings', '24-ascension']]) {
     await page.locator(`.tab[data-tab="${tab}"]`).click();

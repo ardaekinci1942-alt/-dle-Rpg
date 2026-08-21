@@ -1,9 +1,9 @@
 /** The hero sheet: equipment doll, derived stats and lifetime totals. */
 
 import { fmt, fmtDuration, pct } from '../../core/format';
-import { EQUIP_SLOTS, type EquipSlot } from '../../data/items';
+import { EQUIP_SLOTS, type EquipSlot, SET_BY_ID } from '../../data/items';
 import { STAT_META } from '../../data/stats';
-import { xpToNext } from '../../game/character';
+import { activeSets, xpToNext } from '../../game/character';
 import type { Game } from '../../game/game';
 import { itemName } from '../../game/naming';
 import { t, tKey } from '../../i18n';
@@ -44,6 +44,10 @@ export class CharacterScreen {
           h('div', { style: 'flex:1 1 auto;min-width:0' },
             h('h2', {}, hero.name),
             h('div', { class: 'tiny faint' }, `${t('hero.power')} ${fmt(d.power, 0)}`),
+            d.build
+              ? h('div', { class: `build-tag build-${d.build}`, style: 'margin-top:4px' },
+                  tKey(`build.${d.build}`))
+              : h('div', { class: 'tiny faint', style: 'margin-top:4px' }, t('build.none')),
           ),
         ),
         h('div', { style: 'margin-top:10px' },
@@ -61,6 +65,13 @@ export class CharacterScreen {
       ),
 
       // -- combat ---------------------------------------------------------
+      d.build
+        ? h('div', { class: 'panel tight' },
+            h('div', { class: 'tiny dim' }, tKey(`build.${d.build}.desc`)))
+        : null,
+
+      this.setPanel(),
+
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.offence')),
         statRow(t('hero.dps'), fmt(dps, 0)),
@@ -70,7 +81,23 @@ export class CharacterScreen {
         statRow(tKey('stat.critChance'), pct(d.critChance)),
         statRow(tKey('stat.critDamage'), pct(d.critDamage)),
         statRow(tKey('stat.lifesteal'), pct(d.lifesteal)),
+        statRow(tKey('stat.doubleStrike'), pct(d.doubleStrike)),
+        statRow(tKey('stat.armorPen'), pct(d.armorPen)),
+        d.executeThreshold > 0 ? statRow(tKey('stat.executeThreshold'), pct(d.executeThreshold)) : null,
+        d.bossDamage > 0 ? statRow(tKey('stat.bossDamage'), pct(d.bossDamage)) : null,
       ),
+
+      d.elementalTotal > 0 || d.skillPower > 0 || d.cooldownReduction > 0
+        ? h('div', { class: 'panel' },
+            h('div', { class: 'panel-title' }, t('hero.elemental')),
+            d.fireDamage > 0 ? statRow(tKey('stat.fireDamage'), fmt(d.fireDamage, 0)) : null,
+            d.coldDamage > 0 ? statRow(tKey('stat.coldDamage'), fmt(d.coldDamage, 0)) : null,
+            d.lightningDamage > 0 ? statRow(tKey('stat.lightningDamage'), fmt(d.lightningDamage, 0)) : null,
+            d.skillPower > 0 ? statRow(tKey('stat.skillPower'), pct(d.skillPower)) : null,
+            d.cooldownReduction > 0
+              ? statRow(tKey('stat.cooldownReduction'), pct(d.cooldownReduction)) : null,
+          )
+        : null,
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.defence')),
@@ -80,6 +107,7 @@ export class CharacterScreen {
         statRow(tKey('stat.dodge'), pct(d.dodge)),
         statRow(tKey('stat.blockChance'), pct(d.blockChance)),
         statRow(tKey('stat.damageReduction'), pct(d.damageReduction)),
+        d.thorns > 0 ? statRow(tKey('stat.thorns'), fmt(d.thorns, 0)) : null,
       ),
 
       h('div', { class: 'panel' },
@@ -107,6 +135,41 @@ export class CharacterScreen {
           ? statRow(t('ascend.title'), t('ascend.count', { count: state.ascension.count }))
           : null,
       ),
+    );
+  }
+
+  /** Worn set pieces and which of their tiers are live. */
+  private setPanel(): HTMLElement | null {
+    const sets = activeSets(this.game.state.equipment);
+    if (!sets.length) return null;
+
+    return h('div', { class: 'panel' },
+      h('div', { class: 'panel-title' }, t('hero.sets')),
+      ...sets.map((entry) => {
+        const def = SET_BY_ID[entry.setId];
+        if (!def) return h('span', {});
+        return h('div', { style: 'margin-bottom:8px' },
+          h('div', { class: 'row', style: 'border:none;padding:2px 0' },
+            h('span', { class: 'label text-uncommon' }, tKey(def.label)),
+            h('span', { class: 'value num' },
+              t('set.pieces', { worn: entry.pieces, total: def.tiers[def.tiers.length - 1].pieces })),
+          ),
+          ...def.tiers.map((tier) =>
+            h('div', {
+              class: 'tiny set-tier',
+              style: entry.pieces >= tier.pieces ? 'color:var(--uncommon)' : 'opacity:0.45',
+            },
+              h('span', {}, t('set.bonus', { pieces: tier.pieces })),
+              h('span', {}, Object.entries(tier.stats)
+                .filter(([, v]) => v)
+                .map(([key, value]) =>
+                  `${tKey(STAT_META[key as keyof typeof STAT_META].label)} ${
+                    STAT_META[key as keyof typeof STAT_META].format === 'percent'
+                      ? `+${pct(value as number)}` : `+${value}`}`)
+                .join(', ')),
+            )),
+        );
+      }),
     );
   }
 

@@ -2,7 +2,8 @@
 
 import { fmt } from '../../core/format';
 import {
-  ACTIVE_TALENTS, PASSIVE_TALENTS, type TalentDef, rankCost, talentCooldown, talentScale,
+  ACTIVE_TALENTS, BRANCHES, type Branch, PASSIVE_TALENTS, TALENTS, type TalentDef,
+  rankCost, talentCooldown, talentScale,
 } from '../../data/skills';
 import { STAT_META, type StatKey } from '../../data/stats';
 import type { Game } from '../../game/game';
@@ -17,6 +18,7 @@ export class TalentsScreen {
   readonly el: HTMLElement;
   private body: HTMLElement;
   private game: Game;
+  private branch: Branch = 'fury';
 
   constructor(game: Game) {
     this.game = game;
@@ -41,17 +43,32 @@ export class TalentsScreen {
           points > 0 ? t('talents.points', { points }) : t('talents.noPoints')),
       ),
 
+      // Branch tabs: points are never restricted by branch - a hybrid is a
+      // legitimate choice - but grouping them is what lets a player see a
+      // build in the tree instead of a list of twenty modifiers.
+      h('div', { class: 'chips branch-tabs' },
+        ...BRANCHES.map((branch) =>
+          h('button', {
+            class: `chip branch-${branch} ${this.branch === branch ? 'active' : ''}`,
+            onclick: () => { this.branch = branch; this.update(); },
+          }, tKey(`build.${branch}`))),
+      ),
+
+      h('div', { class: 'panel tight' },
+        h('div', { class: 'tiny dim' }, tKey(`build.${this.branch}.desc`)),
+      ),
+
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('talents.active')),
         h('div', { style: 'display:flex;flex-direction:column;gap:7px' },
-          ...ACTIVE_TALENTS.map((def) => this.talentRow(def)),
+          ...ACTIVE_TALENTS.filter((d) => d.branch === this.branch).map((def) => this.talentRow(def)),
         ),
       ),
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('talents.passive')),
         h('div', { style: 'display:flex;flex-direction:column;gap:7px' },
-          ...PASSIVE_TALENTS.map((def) => this.talentRow(def)),
+          ...PASSIVE_TALENTS.filter((d) => d.branch === this.branch).map((def) => this.talentRow(def)),
         ),
       ),
 
@@ -138,7 +155,7 @@ export class TalentsScreen {
       // the escalating cost is reversed correctly rather than approximated.
       let refund = 0;
       for (const [id, rank] of Object.entries(state.hero.talents)) {
-        const def = [...ACTIVE_TALENTS, ...PASSIVE_TALENTS].find((d) => d.id === id);
+        const def = TALENTS.find((d) => d.id === id);
         if (!def) continue;
         for (let r = 0; r < rank; r++) refund += rankCost(def, r);
       }

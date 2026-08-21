@@ -10,3 +10,4 @@ __pycache__/
 ios/App/Pods/
 android/.gradle/
 android/app/build/
+aether-idle.html

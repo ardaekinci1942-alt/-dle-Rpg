@@ -199,6 +199,25 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
  * by a build that is newer on one device and older on another, and losing a
  * player's progress is worse than silently filling in a default.
  */
+/**
+ * Brings one item up to the current shape.
+ *
+ * Items gained a `rolls` record when bases started declaring stat bands. A
+ * save written before that has items without it, and every stat lookup would
+ * throw on load - the whole game, on a file that is otherwise perfectly
+ * good. Missing rolls default to the middle of each band, which is exactly
+ * what the item used to grant.
+ */
+function migrateItem(item: Item | null | undefined): Item | null {
+  if (!item || typeof item !== 'object' || typeof item.base !== 'string') return null;
+  return {
+    ...item,
+    rolls: item.rolls && typeof item.rolls === 'object' ? item.rolls : {},
+    affixes: Array.isArray(item.affixes) ? item.affixes : [],
+    ilvl: Math.max(1, Math.floor(item.ilvl ?? 1)),
+  };
+}
+
 export function migrate(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null;
   const data = raw as Partial<GameState>;
@@ -228,6 +247,17 @@ export function migrate(raw: unknown): GameState | null {
       bonuses: { ...(data.ascension?.bonuses ?? {}) },
     },
   };
+
+  for (const slot of EQUIP_SLOTS) state.equipment[slot] = migrateItem(state.equipment[slot]);
+  state.inventory = state.inventory
+    .map(migrateItem)
+    .filter((item): item is Item => item !== null);
+  state.shop.stock = state.shop.stock
+    .map((entry) => {
+      const item = migrateItem(entry?.item);
+      return item ? { ...entry, item } : null;
+    })
+    .filter((entry): entry is ShopEntry => entry !== null);
 
   // A save from a build that knew a zone this one does not must not strand the
   // player in a zone that no longer exists.

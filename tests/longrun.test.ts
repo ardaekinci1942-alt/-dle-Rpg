@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { Simulation } from '../src/game/combat';
 import { MAX_LEVEL } from '../src/game/character';
-import { INVENTORY_CAP, createState } from '../src/game/state';
+import { INVENTORY_CAP, createState, migrate } from '../src/game/state';
 import { FINAL_ZONE, ZONES, powerCurve } from '../src/data/zones';
 
 /** Twelve hours of unattended play, which is the offline cap. */
@@ -97,5 +97,48 @@ describe('travel', () => {
     expect(sim.travelTo(ZONES[2].id)).toBe(true);
     expect(state.progress.zone).toBe(ZONES[2].id);
     expect(state.progress.stage).toBe(1);
+  });
+});
+
+describe('save compatibility', () => {
+  it('loads an item written before bases had rolled stat bands', () => {
+    // Exactly the shape a pre-rolls build wrote: no `rolls` key at all.
+    const legacy = {
+      version: 1, seed: 1, rngState: 1, itemCounter: 2,
+      createdAt: 0, lastSeen: Date.now(), playtimeMs: 0,
+      hero: { name: 'X', level: 20, xp: 0, hp: 0, talentPoints: 0, talents: {} },
+      equipment: {
+        weapon: { uid: 'a', base: 'sword', rarity: 'rare', ilvl: 20, affixes: [{ id: 'cruel', roll: 0.5 }] },
+      },
+      inventory: [{ uid: 'b', base: 'chest', rarity: 'epic', ilvl: 18, affixes: [] }],
+      gold: 100, shards: 0,
+      progress: { zone: 'meadows', stage: 1, kills: 0, bossActive: false,
+                  highestZone: 'meadows', highestStage: 1, totalKills: 0, bossKills: 0, farming: false },
+      shop: { stock: [], refreshAt: 0, rerolls: 0, potions: {} },
+      settings: { lang: 'tr' }, lifetime: {}, ascension: { count: 0, points: 0, bonuses: {} },
+    };
+
+    const state = migrate(legacy);
+    expect(state).not.toBeNull();
+    expect(state!.equipment.weapon?.rolls).toBeDefined();
+
+    // The real assertion: it has to survive a tick, which is where the old
+    // shape used to throw on every stat lookup.
+    const sim = new Simulation(state!, new Rng(1));
+    expect(() => sim.advance(5000)).not.toThrow();
+    expect(Number.isFinite(sim.derived.attack)).toBe(true);
+  });
+
+  it('drops an item whose base no longer exists rather than crashing', () => {
+    const state = migrate({
+      version: 1, seed: 1, rngState: 1,
+      hero: { name: 'X', level: 5, xp: 0, hp: 0, talentPoints: 0, talents: {} },
+      equipment: {}, inventory: [{ uid: 'x', base: 'retired_thing', rarity: 'rare', ilvl: 5, affixes: [] }],
+      gold: 0, shards: 0, progress: {}, shop: {}, settings: {}, lifetime: {},
+      ascension: { count: 0, points: 0, bonuses: {} },
+    });
+    expect(state).not.toBeNull();
+    const sim = new Simulation(state!, new Rng(1));
+    expect(() => sim.advance(2000)).not.toThrow();
   });
 });

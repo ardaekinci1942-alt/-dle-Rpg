@@ -1,7 +1,10 @@
 /** Shared UI pieces: item cells and rows, stat lines, modals and toasts. */
 
 import { fmt, fmtSigned, pct } from '../core/format';
-import { BASE_BY_ID, type Item, RARITY_INDEX, type Rarity, itemScore, itemStats } from '../data/items';
+import {
+  BASE_BY_ID, type Item, RARITY_INDEX, type Rarity, SET_BY_ID, UNIQUE_BY_ID,
+  itemQuality, itemScore, itemStats, weaponSwing,
+} from '../data/items';
 import { STAT_META, type StatKey, statEntries } from '../data/stats';
 import { affixLines, itemName } from '../game/naming';
 import { t, tKey } from '../i18n';
@@ -73,29 +76,75 @@ export function statRow(label: string, value: string, className = ''): HTMLEleme
  * The full detail block for an item: implicit stats, rolled affixes with a
  * quality bar each, and a comparison against whatever occupies its slot.
  */
+/** A 0..1 quality read-out with a coloured bar. */
+function qualityBar(quality: number): HTMLElement {
+  const pctValue = Math.round(quality * 100);
+  const tone = quality >= 0.9 ? 'var(--gold)'
+    : quality >= 0.7 ? 'var(--uncommon)'
+    : quality >= 0.4 ? 'var(--rare)'
+    : 'var(--text-faint)';
+  return h('div', { class: 'quality' },
+    h('span', { class: 'tiny faint' }, t('item.quality')),
+    h('span', { class: 'quality-track' },
+      h('i', { style: `width:${pctValue}%;background:${tone}` })),
+    h('span', { class: 'tiny num', style: `color:${tone}` },
+      quality >= 0.985 ? t('item.perfect') : `${pctValue}%`),
+  );
+}
+
+/**
+ * The full detail block for an item.
+ *
+ * Deliberately dense: an ARPG lives on being able to compare two drops, so
+ * everything that differs between them is on the card - rolled base stats,
+ * swing time, each affix with how well it rolled, the set it belongs to, and
+ * the delta against what is currently worn.
+ */
 export function itemDetail(item: Item, equipped: Item | null): HTMLElement {
+  const base = BASE_BY_ID[item.base];
   const stats = itemStats(item);
   const score = itemScore(item);
   const otherScore = equipped ? itemScore(equipped) : 0;
   const delta = score - otherScore;
+  const unique = item.unique ? UNIQUE_BY_ID[item.unique] : undefined;
+  const set = item.set ? SET_BY_ID[item.set] : undefined;
+
+  const implicitKeys = new Set(Object.keys(base?.implicit ?? {}));
+  const implicits = statEntries(stats).filter(([key]) => implicitKeys.has(key));
+  const rest = statEntries(stats).filter(([key]) => !implicitKeys.has(key));
 
   return h('div', {},
     h('div', { class: 'item-row' },
       h('div', { class: `item-cell cell rarity-${item.rarity}` }, pixelImg(itemIcon(item), '')),
       h('div', { class: 'body' },
-        h('div', { class: `name text-${item.rarity}` }, itemName(item)),
+        h('div', { class: `name text-${item.rarity}` },
+          unique ? tKey(unique.label) : itemName(item)),
         h('div', { class: 'tiny faint' },
           `${tKey(`rarity.${item.rarity}`)} · ${t('ui.ilvl', { level: item.ilvl })}`),
+        set ? h('div', { class: 'tiny text-uncommon' }, tKey(set.label)) : null,
       ),
     ),
 
-    h('div', { class: 'panel tight', style: 'margin-top:10px' },
-      ...statEntries(stats).map(([key, value]) =>
-        statRow(tKey(STAT_META[key].label), formatStat(key, value))),
-    ),
+    unique ? h('p', { class: 'tiny flavor' }, tKey(unique.flavor)) : null,
+
+    qualityBar(itemQuality(item)),
+
+    base?.swing
+      ? h('div', { class: 'panel tight', style: 'margin-top:8px' },
+          statRow(t('item.speed'), `${weaponSwing(item).toFixed(2)}s`),
+        )
+      : null,
+
+    implicits.length
+      ? h('div', { class: 'panel tight', style: 'margin-top:8px' },
+          h('div', { class: 'panel-title' }, t('item.implicit')),
+          ...implicits.map(([key, value]) =>
+            statRow(tKey(STAT_META[key].label), formatStat(key, value))))
+      : null,
 
     item.affixes.length
-      ? h('div', { class: 'panel tight', style: 'margin-top:8px;display:flex;flex-direction:column;gap:5px' },
+      ? h('div', { class: 'panel tight', style: 'margin-top:8px' },
+          h('div', { class: 'panel-title' }, t('item.affixes')),
           ...affixLines(item).map((line) =>
             h('div', { class: 'affix-line' },
               h('span', { class: 'q' }, h('i', { style: `width:${(line.quality * 100).toFixed(0)}%` })),
@@ -103,12 +152,37 @@ export function itemDetail(item: Item, equipped: Item | null): HTMLElement {
             )))
       : null,
 
+    rest.length && !item.affixes.length
+      ? h('div', { class: 'panel tight', style: 'margin-top:8px' },
+          ...rest.map(([key, value]) =>
+            statRow(tKey(STAT_META[key].label), formatStat(key, value))))
+      : null,
+
+    set ? setBlock(set.id, item) : null,
+
     equipped && equipped.uid !== item.uid
       ? h('div', {
           class: 'panel tight center',
           style: `margin-top:8px;color:${delta > 0 ? 'var(--heal)' : delta < 0 ? 'var(--blood)' : 'var(--text-dim)'}`,
         }, `${delta > 0 ? '▲' : delta < 0 ? '▼' : '='} ${fmt(Math.abs(delta), 0)}`)
       : null,
+  );
+}
+
+/** The set's tier list, with the tiers this item could unlock. */
+function setBlock(setId: string, _item: Item): HTMLElement | null {
+  const def = SET_BY_ID[setId];
+  if (!def) return null;
+  return h('div', { class: 'panel tight set-block', style: 'margin-top:8px' },
+    h('div', { class: 'panel-title' }, tKey(def.label)),
+    ...def.tiers.map((tier) =>
+      h('div', { class: 'tiny set-tier' },
+        h('span', { class: 'faint' }, t('set.bonus', { pieces: tier.pieces })),
+        h('span', {}, Object.entries(tier.stats)
+          .filter(([, v]) => v)
+          .map(([key, value]) => `${tKey(STAT_META[key as StatKey].label)} ${formatStat(key as StatKey, value as number)}`)
+          .join(', ')),
+      )),
   );
 }
 
