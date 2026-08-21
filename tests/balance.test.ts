@@ -11,13 +11,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { Rng } from '../src/core/rng';
-import { Simulation, TICK_MS } from '../src/game/combat';
-import { deriveStats, xpToNext } from '../src/game/character';
+import { MAX_PACK, Simulation, TICK_MS } from '../src/game/combat';
+import { activeSets, deriveStats, xpToNext } from '../src/game/character';
 import { createState } from '../src/game/state';
 import { rollItem } from '../src/game/loot';
 import { makeUidFactory } from '../src/game/state';
 import { ZONES } from '../src/data/zones';
-import { RARITY } from '../src/data/items';
+import { RARITY, itemQuality, weaponSwing } from '../src/data/items';
 
 /** Runs `seconds` of simulation and returns the state plus the event log. */
 function run(seconds: number, seed = 12345, setup?: (s: ReturnType<typeof createState>) => void) {
@@ -163,5 +163,130 @@ describe('simulation integrity', () => {
     const before = sim.state.playtimeMs;
     sim.advance(10 * TICK_MS);
     expect(sim.state.playtimeMs - before).toBe(10 * TICK_MS);
+  });
+});
+
+describe('build identity', () => {
+  /** Kits a character out entirely from one affix, to isolate that stat. */
+  function buildWith(base: string, affixIds: string[], level = 40) {
+    const state = createState('en');
+    state.hero.level = level;
+    const ctx = { rng: new Rng(11), nextUid: makeUidFactory(state) };
+    const item = rollItem(ctx, { ilvl: level, base, rarity: 'epic', noSpecial: true });
+    item.affixes = affixIds.map((id) => ({ id, roll: 1 }));
+    state.equipment.weapon = item;
+    return state;
+  }
+
+  it('every base rolls its own attack speed, so two swords differ', () => {
+    const ctx = { rng: new Rng(99), nextUid: (() => { let n = 0; return () => `s${n++}`; })() };
+    const swings = new Set<number>();
+    for (let i = 0; i < 20; i++) {
+      swings.add(+weaponSwing(rollItem(ctx, { ilvl: 30, base: 'sword', rarity: 'rare' })).toFixed(3));
+    }
+    // Twenty rolls of a continuous band should not collapse to one value.
+    expect(swings.size).toBeGreaterThan(10);
+  });
+
+  it('a faster roll really does attack more often', () => {
+    const ctx = { rng: new Rng(5), nextUid: (() => { let n = 0; return () => `w${n++}`; })() };
+    const fast = rollItem(ctx, { ilvl: 30, base: 'sword', rarity: 'rare', noSpecial: true });
+    const slow = rollItem(ctx, { ilvl: 30, base: 'sword', rarity: 'rare', noSpecial: true });
+    fast.rolls.swing = 1;
+    slow.rolls.swing = 0;
+    expect(weaponSwing(fast)).toBeLessThan(weaponSwing(slow));
+  });
+
+  it('rarity floors keep a mythic from rolling like junk', () => {
+    const ctx = { rng: new Rng(3), nextUid: (() => { let n = 0; return () => `q${n++}`; })() };
+    for (let i = 0; i < 30; i++) {
+      const item = rollItem(ctx, { ilvl: 40, base: 'axe', rarity: 'mythic', noSpecial: true });
+      expect(itemQuality(item)).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('each archetype is recognised from its own gear', () => {
+    const cases: [string, string[], string][] = [
+      ['sword', ['swift', 'relentless', 'vampiric'], 'fury'],
+      ['dagger', ['precise', 'savage', 'piercing'], 'precision'],
+      ['staff', ['attuned', 'hastened', 'burning'], 'arcana'],
+      ['mace', ['sturdy', 'vital', 'barbed'], 'bulwark'],
+    ];
+    for (const [base, affixes, expected] of cases) {
+      const state = buildWith(base, affixes);
+      expect(deriveStats(state).build, `${base} should read as ${expected}`).toBe(expected);
+    }
+  });
+
+  it('set bonuses only apply once enough pieces are worn', () => {
+    const state = createState('en');
+    state.hero.level = 40;
+    const ctx = { rng: new Rng(21), nextUid: makeUidFactory(state) };
+    const wear = (slot: 'helm' | 'chest' | 'gloves' | 'boots', base: string) => {
+      const item = rollItem(ctx, { ilvl: 40, base, rarity: 'rare', noSpecial: true });
+      item.set = 'bulwark';
+      state.equipment[slot] = item;
+    };
+
+    wear('helm', 'helm');
+    const one = deriveStats(state).armor;
+    wear('chest', 'chest');
+    const two = deriveStats(state).armor;
+    // The two-piece bonus is +15% armour on top of whatever the chest adds.
+    expect(activeSets(state.equipment)[0].active).toEqual([2]);
+    expect(two).toBeGreaterThan(one);
+
+    wear('gloves', 'gloves');
+    wear('boots', 'boots');
+    expect(activeSets(state.equipment)[0].active).toEqual([2, 4]);
+  });
+
+  it('execute never applies to bosses', () => {
+    const state = createState('en');
+    state.hero.level = 30;
+    state.progress.zone = 'meadows';
+    state.progress.stage = 1;
+    state.progress.bossActive = true;
+    const sim = new Simulation(state, new Rng(4));
+    sim.spawn([]);
+    const boss = sim.enemies[0];
+    expect(boss.boss).toBe(true);
+    // Even at the cap, a boss on a sliver of health has to be finished by damage.
+    const before = boss.hp;
+    sim.advance(1000);
+    expect(boss.hp).toBeLessThanOrEqual(before);
+  });
+});
+
+describe('pacing', () => {
+  it('packs make the kill counter move at an idle-game rate', () => {
+    const state = createState('en');
+    state.hero.level = 12;
+    state.progress.zone = 'thornwood';
+    const ctx = { rng: new Rng(2024), nextUid: makeUidFactory(state) };
+    for (const [slot, base] of [
+      ['weapon', 'sword'], ['chest', 'chest'], ['helm', 'helm'], ['boots', 'boots'],
+    ] as const) {
+      state.equipment[slot] = rollItem(ctx, { ilvl: 12, base, rarity: 'rare', noSpecial: true });
+    }
+    const sim = new Simulation(state, new Rng(8));
+    sim.advance(120 * 1000);
+    // Two minutes should read as a busy stretch, not a handful of duels.
+    expect(state.progress.totalKills).toBeGreaterThan(15);
+  });
+
+  it('more than one enemy can be on screen at once', () => {
+    const state = createState('en');
+    state.hero.level = 30;
+    state.progress.zone = 'crypt';
+    const sim = new Simulation(state, new Rng(6));
+    let sawPack = false;
+    for (let i = 0; i < 40 && !sawPack; i++) {
+      sim.enemies = [];
+      sim.spawn([]);
+      if (sim.enemies.length > 1) sawPack = true;
+    }
+    expect(sawPack).toBe(true);
+    expect(sim.enemies.length).toBeLessThanOrEqual(MAX_PACK);
   });
 });

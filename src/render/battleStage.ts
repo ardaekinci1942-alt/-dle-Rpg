@@ -1,8 +1,8 @@
 /**
  * The battle stage.
  *
- * Draws the fight on a pixel-scaled canvas: four parallax bands, the hero, the
- * current enemy, and the transient effects that make an auto-battler feel like
+ * Draws the fight on a pixel-scaled canvas: parallax bands, the hero, the
+ * enemy pack, and the transient effects that make an auto-battler feel like
  * something is happening.
  *
  * There is exactly one sprite per character and no animation frames. Movement
@@ -13,34 +13,39 @@
  */
 
 import { clamp, lerp } from '../core/format';
-import type { CombatEvent, CombatSnapshot } from '../game/combat';
+import type { CombatEvent, CombatSnapshot, DamageFlavor } from '../game/combat';
+import { MAX_PACK } from '../game/combat';
 import { ZONE_BY_ID, ZONES } from '../data/zones';
 import { getImage, sprite, zoneBand } from './assets';
 
-const SPRITE = 64;
+const SPRITE = 96;
 /**
  * Target logical width, used to choose an integer pixel scale.
  *
  * Width rather than height, because height is what varies wildly between a
- * phone in portrait and a desktop window: scaling off it makes a tall narrow
- * screen pick a huge factor and squeeze the scene into a sliver. Aiming for
- * roughly this many logical pixels across keeps two 64px characters and the
- * space between them framed the same way everywhere.
+ * phone in portrait and a desktop window. Wide enough to hold the hero and a
+ * pack of three without them stacking into one blob.
  */
-const LOGICAL_W = 190;
-/** Above this the pixels get chunky without adding anything. */
+const LOGICAL_W = 250;
 const MAX_SCALE = 4;
 /** Where the characters stand, as a fraction of the logical height. */
-const GROUND_FRACTION = 0.78;
+const GROUND_FRACTION = 0.80;
+
+/** Colour per damage flavour. Reading the fight at a glance is the point. */
+const FLAVOR_COLOR: Record<DamageFlavor, string> = {
+  hit: '#ffffff',
+  crit: '#ffd45c',
+  double: '#a8e8ff',
+  execute: '#ff4d6d',
+  burn: '#ff8a3c',
+  shock: '#c89aff',
+  bleed: '#e0576f',
+  thorns: '#9aa4b2',
+};
 
 interface FloatingNumber {
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  age: number;
-  life: number;
-  scale: number;
+  x: number; y: number; text: string; color: string;
+  age: number; life: number; scale: number;
 }
 
 interface Particle {
@@ -48,9 +53,24 @@ interface Particle {
   age: number; life: number; color: string; size: number;
 }
 
+/** Per-slot animation state for one member of the pack. */
+interface SlotFx {
+  hit: number;
+  flash: number;
+  enter: number;
+  death: number;
+  /** Sprite last drawn here, so a corpse can fade after it leaves the pack. */
+  spriteId: string | null;
+  boss: boolean;
+}
+
 export interface StageOptions {
   reducedMotion: boolean;
   showDamageNumbers: boolean;
+}
+
+function newSlot(): SlotFx {
+  return { hit: 0, flash: 0, enter: 0, death: 0, spriteId: null, boss: false };
 }
 
 export class BattleStage {
@@ -62,32 +82,15 @@ export class BattleStage {
 
   private numbers: FloatingNumber[] = [];
   private particles: Particle[] = [];
+  private slots: SlotFx[] = Array.from({ length: MAX_PACK }, newSlot);
 
-  /** Animation drivers, all in the 0..1 range and decayed each frame. */
   private heroLunge = 0;
   private heroFlash = 0;
-  private enemyHit = 0;
-  private enemyFlash = 0;
-  private enemyEnter = 1;
-  private enemyDeath = 0;
   private shake = 0;
   private scroll = 0;
-  private lastEnemyId: string | null = null;
-
-  /**
-   * The ground line, in logical pixels.
-   *
-   * Derived from the current logical height rather than fixed, so the stage
-   * composes correctly whether it is a short strip on a phone or a tall panel
-   * on a desktop.
-   */
-  private get groundY(): number {
-    return Math.round(this.h * GROUND_FRACTION);
-  }
+  private observer: ResizeObserver | null = null;
 
   options: StageOptions = { reducedMotion: false, showDamageNumbers: true };
-
-  private observer: ResizeObserver | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -97,8 +100,7 @@ export class BattleStage {
 
     // The canvas is measured from its layout box, which is zero until it is in
     // the document - and it is constructed before then. A ResizeObserver
-    // covers that first layout as well as window resizes and device rotation,
-    // so the backing store is never left at its 1x1 fallback.
+    // covers that first layout as well as window resizes and device rotation.
     if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(() => this.resize());
       this.observer.observe(canvas);
@@ -111,23 +113,16 @@ export class BattleStage {
     this.observer = null;
   }
 
-  /**
-   * Matches the backing store to the element.
-   *
-   * The stage is drawn at an integer pixel scale and the *logical* size flexes
-   * to fill whatever is left, so a phone and an ultrawide monitor both get
-   * crisp pixels and a sensible field of view instead of letterbox bars.
-   */
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return;   // not laid out yet
+    if (rect.width < 2 || rect.height < 2) return;
     const cssW = rect.width;
     const cssH = rect.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
-    this.scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(cssW / LOGICAL_W)));
-    this.w = Math.max(180, Math.round(cssW / this.scale));
-    this.h = Math.max(110, Math.round(cssH / this.scale));
+    this.scale = Math.max(1, Math.min(MAX_SCALE, Math.round(cssW / LOGICAL_W)));
+    this.w = Math.max(200, Math.round(cssW / this.scale));
+    this.h = Math.max(120, Math.round(cssH / this.scale));
 
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
@@ -136,103 +131,139 @@ export class BattleStage {
     this.ctx.imageSmoothingEnabled = false;
   }
 
+  private get groundY(): number {
+    return Math.round(this.h * GROUND_FRACTION);
+  }
+
+  private get heroX(): number {
+    return Math.round(this.w * 0.26);
+  }
+
+  /** Where a pack member stands, and how large it draws. */
+  private slotPlacement(slot: number): { x: number; y: number; scale: number } {
+    const depth = [0, 1, 2][clamp(slot, 0, 2)];
+    const xs = [0.60, 0.79, 0.90];
+    const scales = [1.0, 0.84, 0.72];
+    return {
+      x: Math.round(this.w * xs[depth]),
+      y: this.groundY - depth * 7,
+      scale: scales[depth],
+    };
+  }
+
   /** Converts combat events into the visual effects that represent them. */
   push(events: CombatEvent[], snapshot: CombatSnapshot): void {
     const heroX = this.heroX;
-    const enemyX = this.enemyX;
-    const groundY = this.groundY;
 
     for (const event of events) {
       switch (event.t) {
-        case 'heroHit':
-          this.heroLunge = 1;
-          if (event.damage > 0) {
-            this.enemyHit = 1;
-            this.enemyFlash = 1;
-            this.number(enemyX, groundY - 46, event.damage.toLocaleString(),
-              event.crit ? '#ffd45c' : '#ffffff', event.crit ? 1.5 : 1);
-            this.burst(enemyX, groundY - 30, event.crit ? '#ffd45c' : '#e8e0d0', event.crit ? 12 : 5);
-            if (event.crit) this.shake = 1;
-          } else {
-            this.number(enemyX, groundY - 46, '·', '#9aa4b2', 0.9);
+        case 'heroHit': {
+          const place = this.slotPlacement(event.slot);
+          const fx = this.slots[clamp(event.slot, 0, MAX_PACK - 1)];
+          if (event.flavor === 'hit' || event.flavor === 'crit' || event.flavor === 'double') {
+            this.heroLunge = 1;
           }
-          if (event.killed) this.enemyDeath = 1;
+          if (event.damage > 0) {
+            fx.hit = 1;
+            fx.flash = 1;
+            const big = event.flavor === 'crit' || event.flavor === 'execute';
+            this.number(place.x, place.y - 56, event.damage.toLocaleString(),
+              FLAVOR_COLOR[event.flavor], big ? 1.55 : 1);
+            this.burst(place.x, place.y - 34, FLAVOR_COLOR[event.flavor], big ? 14 : 5);
+            if (big) this.shake = 1;
+          } else {
+            this.number(place.x, place.y - 56, '·', '#9aa4b2', 0.9);
+          }
+          if (event.killed) {
+            fx.death = 0.001;
+            this.burst(place.x, place.y - 30, FLAVOR_COLOR[event.flavor], 16);
+          }
           break;
+        }
 
         case 'enemyHit':
           if (event.dodged) {
-            this.number(heroX, groundY - 46, '—', '#7fd4f0', 0.9);
+            this.number(heroX, this.groundY - 56, '—', '#7fd4f0', 0.9);
           } else {
             this.heroFlash = 1;
             this.shake = Math.max(this.shake, 0.6);
-            this.number(heroX, groundY - 46, `-${event.damage.toLocaleString()}`,
+            this.number(heroX, this.groundY - 56, `-${event.damage.toLocaleString()}`,
               event.blocked ? '#8fd4ff' : '#ff6b7f', 1);
-            this.burst(heroX, groundY - 28, '#ff6b7f', 4);
+            this.burst(heroX, this.groundY - 32, '#ff6b7f', 4);
           }
           break;
 
         case 'skill':
           if (event.heal > 0) {
-            this.number(heroX, groundY - 58, `+${event.heal.toLocaleString()}`, '#5fd17a', 1.1);
-            this.burst(heroX, groundY - 30, '#5fd17a', 8);
+            this.number(heroX, this.groundY - 70, `+${event.heal.toLocaleString()}`, '#5fd17a', 1.15);
+            this.burst(heroX, this.groundY - 34, '#5fd17a', 10);
           } else if (event.damage > 0) {
-            this.burst(enemyX, groundY - 30, '#b06ef2', 10);
+            this.burst(this.slotPlacement(0).x, this.groundY - 34, '#b06ef2', 12);
           }
           break;
 
         case 'lifesteal':
-          this.number(heroX + 14, groundY - 60, `+${event.amount}`, '#b2334a', 0.85);
+          this.number(heroX + 16, this.groundY - 74, `+${event.amount}`, '#b2334a', 0.85);
           break;
 
         case 'levelUp':
-          this.burst(heroX, groundY - 34, '#ffd45c', 26);
-          this.number(heroX, groundY - 72, `LV ${event.level}`, '#ffd45c', 1.6);
+          this.burst(heroX, this.groundY - 40, '#ffd45c', 30);
+          this.number(heroX, this.groundY - 88, `LV ${event.level}`, '#ffd45c', 1.7);
           break;
 
         case 'spawn':
-          this.enemyEnter = 1;
-          this.enemyDeath = 0;
-          this.lastEnemyId = event.enemyId;
+          for (let i = 0; i < MAX_PACK; i++) {
+            const fx = this.slots[i];
+            const id = event.enemyIds[i];
+            if (id) {
+              fx.enter = 1;
+              fx.death = 0;
+              fx.spriteId = id;
+              fx.boss = event.boss;
+            } else {
+              fx.spriteId = null;
+              fx.death = 0;
+            }
+          }
           break;
 
         default:
           break;
       }
     }
-    if (snapshot.enemy) this.lastEnemyId = snapshot.enemy.def.id;
-  }
 
-  private get heroX(): number {
-    return Math.round(this.w * 0.3);
-  }
-
-  private get enemyX(): number {
-    return Math.round(this.w * 0.7);
+    // Keep slot identity in step with the live pack, so a corpse fading out
+    // does not get replaced mid-animation by whoever shuffled forward.
+    for (const enemy of snapshot.enemies) {
+      const fx = this.slots[clamp(enemy.slot, 0, MAX_PACK - 1)];
+      fx.spriteId = enemy.def.id;
+      fx.boss = enemy.boss;
+    }
   }
 
   private number(x: number, y: number, text: string, color: string, scale: number): void {
     if (!this.options.showDamageNumbers) return;
-    // Cap the pool: a very fast character can otherwise queue hundreds of
-    // labels a second and spend the whole frame budget on text.
-    if (this.numbers.length > 40) this.numbers.shift();
+    // Cap the pool: a fast character can otherwise queue hundreds of labels a
+    // second and spend the whole frame budget on text.
+    if (this.numbers.length > 44) this.numbers.shift();
     this.numbers.push({
-      x: x + (Math.random() * 16 - 8), y, text, color,
+      x: x + (Math.random() * 18 - 9), y, text, color,
       age: 0, life: 0.9 + scale * 0.2, scale,
     });
   }
 
   private burst(x: number, y: number, color: string, count: number): void {
     if (this.options.reducedMotion) return;
-    if (this.particles.length > 160) return;
+    if (this.particles.length > 180) return;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 20 + Math.random() * 55;
+      const speed = 22 + Math.random() * 60;
       this.particles.push({
         x, y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 25,
-        age: 0, life: 0.35 + Math.random() * 0.4,
-        color, size: 1 + Math.round(Math.random() * 1.6),
+        vy: Math.sin(angle) * speed - 28,
+        age: 0, life: 0.35 + Math.random() * 0.45,
+        color, size: 1 + Math.round(Math.random() * 1.8),
       });
     }
   }
@@ -242,17 +273,22 @@ export class BattleStage {
          weaponArt: string | null, time: number): void {
     const ctx = this.ctx;
     const motion = this.options.reducedMotion ? 0 : 1;
-
-    // decay every driver on a time basis so the feel is frame-rate independent
     const decay = (v: number, rate: number) => Math.max(0, v - dt * rate);
+
     this.heroLunge = decay(this.heroLunge, 4.5);
     this.heroFlash = decay(this.heroFlash, 6);
-    this.enemyHit = decay(this.enemyHit, 5.5);
-    this.enemyFlash = decay(this.enemyFlash, 7);
-    this.enemyEnter = decay(this.enemyEnter, 3);
-    this.enemyDeath = this.enemyDeath > 0 ? Math.min(1, this.enemyDeath + dt * 4) : 0;
     this.shake = decay(this.shake, 5);
     this.scroll = (this.scroll + dt * 9 * motion) % 100000;
+
+    for (const fx of this.slots) {
+      fx.hit = decay(fx.hit, 5.5);
+      fx.flash = decay(fx.flash, 7);
+      fx.enter = decay(fx.enter, 3);
+      if (fx.death > 0) {
+        fx.death = Math.min(1, fx.death + dt * 3.2);
+        if (fx.death >= 1) fx.spriteId = null;
+      }
+    }
 
     ctx.save();
     if (this.shake > 0 && motion) {
@@ -263,8 +299,9 @@ export class BattleStage {
     }
 
     this.drawBackground(zoneId);
+    // Back to front, so a nearer pack member overlaps the ones behind it.
+    for (let i = MAX_PACK - 1; i >= 0; i--) this.drawEnemy(i, time, motion);
     this.drawHero(snapshot, heroTier, weaponArt, time, motion);
-    this.drawEnemy(snapshot, time, motion);
     this.drawParticles(dt);
     this.drawNumbers(dt);
 
@@ -274,27 +311,22 @@ export class BattleStage {
   private drawBackground(zoneId: string): void {
     const ctx = this.ctx;
     const zone = ZONE_BY_ID[zoneId] ?? ZONES[0];
-
     const g = this.groundY;
+
     const sky = getImage(zoneBand(zone.id, 'sky'));
     if (sky) {
-      // Fit the sky to the stage width and sit its bottom edge on the horizon.
-      // Stretching it to the full stage would squash the sun into an ellipse
-      // on a portrait phone; cover-fitting it would crop the sun out entirely.
-      // Whatever is left above gets the sky's own top row extended upward, so
-      // a tall stage reads as more sky rather than as a flat blue slab.
+      // Fit to width and sit the bottom edge on the horizon. Stretching to the
+      // full stage squashes the sun into an ellipse on a portrait phone;
+      // cover-fitting crops it out entirely.
       const dh = Math.ceil(sky.height * (this.w / sky.width));
       const top = g + 6 - dh;
       ctx.drawImage(sky, 0, top, this.w, dh);
-      if (top > 0) {
-        ctx.drawImage(sky, 0, 0, sky.width, 1, 0, 0, this.w, top + 1);
-      }
+      if (top > 0) ctx.drawImage(sky, 0, 0, sky.width, 1, 0, 0, this.w, top + 1);
     } else {
       ctx.fillStyle = '#141122';
       ctx.fillRect(0, 0, this.w, this.h);
     }
 
-    // Each band scrolls at its own rate; the ratios are what sell the depth.
     this.drawBand(zoneBand(zone.id, 'far'), this.scroll * 0.12, g - 74);
     this.drawBand(zoneBand(zone.id, 'mid'), this.scroll * 0.34, g - 44);
     this.drawBand(zoneBand(zone.id, 'ground'), this.scroll * 1.0, g - 6, true);
@@ -309,10 +341,6 @@ export class BattleStage {
     for (let x = start; x < this.w; x += img.width) {
       ctx.drawImage(img, Math.round(x), Math.round(y));
     }
-
-    // The ground band is shorter than the space beneath it on a tall stage.
-    // Stretching its bottom row to the edge fills the gap with exactly the
-    // right colour, instead of leaving a strip of sky under the player's feet.
     if (extendDown) {
       const bottom = Math.round(y) + img.height;
       const remaining = this.h - bottom;
@@ -331,15 +359,13 @@ export class BattleStage {
     const body = getImage(sprite(`hero_${tier}`));
     if (!body) return;
 
-    const dead = snapshot.dead;
     const groundY = this.groundY;
-    const bob = motion ? Math.sin(time * 2.4) * 1.4 : 0;
-    const lunge = this.heroLunge * 10;
-    const x = this.heroX - SPRITE / 2 + lunge;
+    const bob = motion ? Math.sin(time * 2.4) * 1.6 : 0;
+    const x = this.heroX - SPRITE / 2 + this.heroLunge * 12;
     const y = groundY - SPRITE + bob;
 
     ctx.save();
-    if (dead) {
+    if (snapshot.dead) {
       ctx.globalAlpha = 0.45;
       ctx.translate(this.heroX, groundY);
       ctx.rotate(-Math.PI / 2.2);
@@ -351,39 +377,39 @@ export class BattleStage {
       const weapon = getImage(sprite(`weapon_${weaponArt}`));
       if (weapon) ctx.drawImage(weapon, Math.round(x), Math.round(y));
     }
-
-    if (this.heroFlash > 0.01) this.flash(body, x, y, this.heroFlash, '#ff6b7f');
+    if (this.heroFlash > 0.01) {
+      ctx.globalAlpha = this.heroFlash * 0.6;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(body, Math.round(x), Math.round(y));
+    }
     ctx.restore();
   }
 
-  private drawEnemy(snapshot: CombatSnapshot, time: number, motion: number): void {
-    const enemy = snapshot.enemy;
-    const id = enemy?.def.id ?? this.lastEnemyId;
-    if (!id) return;
-
-    const img = getImage(sprite(id));
+  private drawEnemy(slot: number, time: number, motion: number): void {
+    const fx = this.slots[slot];
+    if (!fx.spriteId) return;
+    const img = getImage(sprite(fx.spriteId));
     if (!img) return;
+
     const ctx = this.ctx;
+    const place = this.slotPlacement(slot);
+    // Bosses read as bosses by being drawn larger; the art itself stays 96px.
+    const size = place.scale * (fx.boss ? 1.3 : 1);
+    const bob = motion ? Math.sin(time * 2.0 + slot * 1.3) * 1.7 : 0;
 
-    // Bosses read as bosses by being drawn larger; the art itself stays 64px.
-    const size = enemy?.boss ? 1.35 : 1;
-    const bob = motion ? Math.sin(time * 2.0 + 1.2) * 1.6 : 0;
-    const enterSlide = this.enemyEnter * 34;
-    const recoil = this.enemyHit * 7;
-
-    const groundY = this.groundY;
     const w = SPRITE * size;
     const h = SPRITE * size;
-    const x = this.enemyX - w / 2 + enterSlide + recoil;
-    const y = groundY - h + bob;
+    const x = place.x - w / 2 + fx.enter * 38 + fx.hit * 8;
+    const y = place.y - h + bob;
 
     ctx.save();
-    ctx.globalAlpha = (1 - this.enemyEnter * 0.75) * (1 - this.enemyDeath);
-    if (this.enemyDeath > 0) {
-      ctx.translate(this.enemyX, groundY);
-      ctx.rotate(this.enemyDeath * 1.1);
-      ctx.scale(1, 1 - this.enemyDeath * 0.5);
-      ctx.translate(-this.enemyX, -groundY);
+    ctx.globalAlpha = (1 - fx.enter * 0.75) * (1 - fx.death)
+      * (slot === 0 ? 1 : 0.92);          // back ranks sit slightly into the haze
+    if (fx.death > 0) {
+      ctx.translate(place.x, place.y);
+      ctx.rotate(fx.death * 1.1);
+      ctx.scale(1, 1 - fx.death * 0.5);
+      ctx.translate(-place.x, -place.y);
     }
 
     // Enemies are authored facing right, same as the hero; mirror so the two
@@ -393,9 +419,9 @@ export class BattleStage {
     ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, w, h);
     ctx.restore();
 
-    if (this.enemyFlash > 0.01) {
+    if (fx.flash > 0.01) {
       ctx.save();
-      ctx.globalAlpha = this.enemyFlash * 0.75;
+      ctx.globalAlpha = fx.flash * 0.75;
       ctx.translate(x + w, y);
       ctx.scale(-1, 1);
       ctx.globalCompositeOperation = 'lighter';
@@ -404,22 +430,13 @@ export class BattleStage {
     }
   }
 
-  private flash(img: HTMLImageElement, x: number, y: number, strength: number, _color: string): void {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.globalAlpha = strength * 0.6;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(img, Math.round(x), Math.round(y));
-    ctx.restore();
-  }
-
   private drawParticles(dt: number): void {
     const ctx = this.ctx;
     for (const p of this.particles) {
       p.age += dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 190 * dt;
+      p.vy += 200 * dt;
     }
     this.particles = this.particles.filter((p) => p.age < p.life);
 
@@ -435,7 +452,7 @@ export class BattleStage {
     const ctx = this.ctx;
     for (const n of this.numbers) {
       n.age += dt;
-      n.y -= dt * 26;
+      n.y -= dt * 28;
     }
     this.numbers = this.numbers.filter((n) => n.age < n.life);
 
@@ -443,8 +460,8 @@ export class BattleStage {
     ctx.textBaseline = 'middle';
     for (const n of this.numbers) {
       const t = n.age / n.life;
-      const size = Math.round(lerp(7, 5, t) * n.scale);
-      ctx.font = `${size}px "Courier New", monospace`;
+      const size = Math.round(lerp(9, 6, t) * n.scale);
+      ctx.font = `bold ${size}px "Courier New", monospace`;
       ctx.globalAlpha = clamp(1 - t * t, 0, 1);
       ctx.fillStyle = '#0d0a16';
       ctx.fillText(n.text, Math.round(n.x) + 1, Math.round(n.y) + 1);

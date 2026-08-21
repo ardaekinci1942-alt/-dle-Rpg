@@ -3,45 +3,69 @@
  *
  * Runs on a fixed 100 ms tick and mutates `GameState` directly. Rendering
  * never drives it, which is what lets the exact same code fast-forward an
- * offline stretch: `Simulation.advance(ms)` and eight hours of real play
- * produce the same save.
+ * offline stretch: `Simulation.advance(ms)` and the equivalent stretch of live
+ * play produce the same save.
  *
- * Every tick returns the events it produced. The renderer turns those into
- * hit flashes and floating numbers; nothing in here knows a screen exists.
+ * Fights are against a *pack* rather than a single enemy. The hero focuses the
+ * front one; cleaves, elemental spread and thorns reach the rest. Packs are
+ * what make the kill counter move at the rate an idle game wants, and they are
+ * what gives area effects something to be good at.
+ *
+ * Every tick returns the events it produced. The renderer turns those into hit
+ * flashes and floating numbers; nothing in here knows a screen exists.
  */
 
 import type { Rng } from '../core/rng';
-
+import { clamp } from '../core/format';
 import { type EnemyDef, TRAIT_EFFECTS, bossOfZone, enemiesOfZone } from '../data/enemies';
 import {
   ZONE_BY_ID, type ZoneDef, ZONES, enemyLevel, isRunComplete, levelScale, powerCurve, zoneIndex,
 } from '../data/zones';
 import { TALENT_BY_ID, talentCooldown, talentScale } from '../data/skills';
-import { BASE_BY_ID, type EquipSlot, type Item, RARITY_INDEX, itemScore, sellValue } from '../data/items';
-import type { Stats } from '../data/stats';
-import { type BuffInstance, type Derived, MAX_LEVEL, deriveStats, talentPointsFor, xpToNext } from './character';
+import {
+  BASE_BY_ID, type EquipSlot, type Item, RARITY_INDEX, itemScore, sellValue,
+} from '../data/items';
+import {
+  type BuffInstance, type Derived, MAX_LEVEL, deriveStats, talentPointsFor, xpToNext,
+} from './character';
 import { type Drop, type LootContext, rollDrop } from './loot';
 import { INVENTORY_CAP, type GameState, makeUidFactory } from './state';
 
 export const TICK_MS = 100;
 
-/** How long the hero stays down after dying, in ms. */
-const DEATH_DOWNTIME = 3000;
-/** Deaths on one stage before the run backs off to an easier one. */
-const DEATHS_BEFORE_RETREAT = 3;
+/** How long the hero stays down after dying. */
+const DEATH_DOWNTIME = 2500;
 /**
- * Armour constant.
+ * Deaths on one stage before the run backs off to an easier one.
  *
- * Mitigation is `armor / (armor + ARMOR_K * powerCurve(level))`. The
- * denominator has to ride the same curve as armour itself - with a linear
- * denominator, exponentially-scaling armour drives mitigation to 100% by the
- * mid game and every hit on both sides floors at 1 damage.
- *
- * At the value below, a character in full rare gear sits around 35%
- * mitigation at any level, which is the number the whole difficulty curve is
- * balanced against.
+ * Two rather than three: an idle player is not watching, and a character
+ * grinding a stage it cannot win is the one failure mode that turns hours of
+ * unattended play into nothing.
+ */
+const DEATHS_BEFORE_RETREAT = 2;
+
+/**
+ * Armour constant. Mitigation is `armor / (armor + ARMOR_K * powerCurve(level))`;
+ * the denominator has to ride the same curve as armour itself, or exponential
+ * armour drives mitigation to 100% by the mid game and every hit on both sides
+ * floors at 1 damage.
  */
 const ARMOR_K = 34;
+
+/** Largest pack the stage can hold; the renderer draws up to this many. */
+export const MAX_PACK = 3;
+
+/** How long a burn, chill or shock lasts. */
+const AILMENT_MS = 4000;
+
+export interface Ailments {
+  /** Remaining burn damage per second, and time left. */
+  burn: number;
+  burnMs: number;
+  /** Fraction the target's attack speed is reduced by, and time left. */
+  chill: number;
+  chillMs: number;
+}
 
 export interface EnemyInstance {
   def: EnemyDef;
@@ -50,23 +74,26 @@ export interface EnemyInstance {
   maxHp: number;
   attack: number;
   armor: number;
-  /** Seconds between its attacks. */
   interval: number;
   cooldown: number;
   dodge: number;
   armorPierce: number;
   regenPerSec: number;
   boss: boolean;
-  /** Active damage-over-time stacks, applied once per tick. */
   bleeds: { perSecond: number; remaining: number }[];
+  ailments: Ailments;
+  /** Slot in the pack, 0 = front. Used by the renderer for placement. */
+  slot: number;
 }
 
+export type DamageFlavor = 'hit' | 'crit' | 'double' | 'execute' | 'burn' | 'shock' | 'bleed' | 'thorns';
+
 export type CombatEvent =
-  | { t: 'heroHit'; damage: number; crit: boolean; killed: boolean }
+  | { t: 'heroHit'; damage: number; flavor: DamageFlavor; killed: boolean; slot: number }
   | { t: 'enemyHit'; damage: number; dodged: boolean; blocked: boolean }
   | { t: 'skill'; id: string; damage: number; heal: number }
   | { t: 'kill'; enemyId: string; boss: boolean; drop: Drop }
-  | { t: 'spawn'; enemyId: string; boss: boolean }
+  | { t: 'spawn'; enemyIds: string[]; boss: boolean }
   | { t: 'heroDeath' }
   | { t: 'revive' }
   | { t: 'levelUp'; level: number; points: number }
@@ -77,9 +104,8 @@ export type CombatEvent =
   | { t: 'loot'; item: Item; autoSold: boolean; autoEquipped: boolean }
   | { t: 'lifesteal'; amount: number };
 
-/** Everything the UI needs to draw the current fight, recomputed per frame. */
 export interface CombatSnapshot {
-  enemy: EnemyInstance | null;
+  enemies: EnemyInstance[];
   heroHp: number;
   heroMaxHp: number;
   dead: boolean;
@@ -94,21 +120,14 @@ export class Simulation {
   private rng: Rng;
   private loot: LootContext;
 
-  enemy: EnemyInstance | null = null;
-  /** Remaining cooldown per active talent, in ms. */
+  enemies: EnemyInstance[] = [];
   cooldowns: Record<string, number> = {};
 
   private heroCooldown = 0;
   private deathTimer = 0;
   private stageDeaths = 0;
   private regenCarry = 0;
-  /** Cached derived sheet; invalidated whenever gear, talents or buffs move. */
   private derivedCache: Derived | null = null;
-  /**
-   * Simulation clock, in ms. Seeded from the save's playtime rather than zero
-   * so buff expiry survives a reload; a fresh `Simulation` is built on every
-   * load and on every return from the background.
-   */
   private clock = 0;
 
   constructor(state: GameState, rng: Rng) {
@@ -128,9 +147,13 @@ export class Simulation {
     return this.derivedCache;
   }
 
-  /** Call after anything that can change the hero's stats. */
   invalidate(): void {
     this.derivedCache = null;
+  }
+
+  /** The focused enemy, or null when the pack is empty. */
+  get enemy(): EnemyInstance | null {
+    return this.enemies[0] ?? null;
   }
 
   get zone(): ZoneDef {
@@ -140,7 +163,7 @@ export class Simulation {
   snapshot(): CombatSnapshot {
     const d = this.derived;
     return {
-      enemy: this.enemy,
+      enemies: this.enemies,
       heroHp: this.state.hero.hp,
       heroMaxHp: d.maxHp,
       dead: this.deathTimer > 0,
@@ -152,7 +175,7 @@ export class Simulation {
   }
 
   // -- spawning ----------------------------------------------------------
-  private makeEnemy(def: EnemyDef, level: number): EnemyInstance {
+  private makeEnemy(def: EnemyDef, level: number, slot: number): EnemyInstance {
     const scale = levelScale(level);
     let hp = def.hp * scale;
     let attack = def.attack * scale;
@@ -177,8 +200,24 @@ export class Simulation {
       def, level, hp, maxHp: hp, attack, armor,
       interval: 1 / Math.max(0.1, speed),
       cooldown: 1 / Math.max(0.1, speed),
-      dodge, armorPierce, regenPerSec, boss: def.boss, bleeds: [],
+      dodge, armorPierce, regenPerSec, boss: def.boss,
+      bleeds: [],
+      ailments: { burn: 0, burnMs: 0, chill: 0, chillMs: 0 },
+      slot,
     };
+  }
+
+  /**
+   * How many enemies show up at once.
+   *
+   * Grows with zone depth so the early game stays legible while later zones
+   * feel like a crowd, and is always 1 for a boss - a boss fight is a duel.
+   */
+  private packSize(zone: ZoneDef): number {
+    const depth = zoneIndex(zone.id);
+    if (depth <= 0) return this.rng.chance(0.35) ? 2 : 1;
+    if (depth <= 2) return this.rng.weighted([[1, 30], [2, 55], [3, 15]]);
+    return this.rng.weighted([[1, 15], [2, 45], [3, 40]]);
   }
 
   spawn(events: CombatEvent[]): void {
@@ -187,22 +226,26 @@ export class Simulation {
     const level = enemyLevel(zone, progress.stage);
 
     if (progress.bossActive) {
-      this.enemy = this.makeEnemy(bossOfZone(zone.id), level + 2);
+      this.enemies = [this.makeEnemy(bossOfZone(zone.id), level + 2, 0)];
     } else {
       const pool = enemiesOfZone(zone.id);
-      this.enemy = this.makeEnemy(this.rng.pick(pool), level);
+      const count = Math.min(MAX_PACK, this.packSize(zone));
+      this.enemies = Array.from({ length: count }, (_, i) =>
+        this.makeEnemy(this.rng.pick(pool), level, i));
     }
-    events.push({ t: 'spawn', enemyId: this.enemy.def.id, boss: this.enemy.boss });
+    events.push({
+      t: 'spawn',
+      enemyIds: this.enemies.map((e) => e.def.id),
+      boss: this.enemies[0]?.boss ?? false,
+    });
   }
 
   // -- the tick ----------------------------------------------------------
-  /** Advances one fixed step. Returns the events produced. */
   tick(events: CombatEvent[] = []): CombatEvent[] {
     const dt = TICK_MS / 1000;
     this.clock += TICK_MS;
     this.state.playtimeMs += TICK_MS;
 
-    // buffs expire first so the derived sheet is correct for this whole tick
     const before = this.state.buffs.length;
     this.state.buffs = this.state.buffs.filter((b) => b.expiresAt > this.clock);
     if (this.state.buffs.length !== before) this.invalidate();
@@ -219,8 +262,6 @@ export class Simulation {
       return events;
     }
 
-    // out-of-combat and in-combat regen both run; it is the only sustain a
-    // character without lifesteal has.
     this.regenCarry += d.hpRegen * dt;
     if (this.regenCarry >= 1 && this.state.hero.hp < d.maxHp) {
       const healed = Math.min(Math.floor(this.regenCarry), d.maxHp - this.state.hero.hp);
@@ -228,89 +269,157 @@ export class Simulation {
       this.regenCarry -= Math.floor(this.regenCarry);
     }
 
-    if (!this.enemy) this.spawn(events);
-    const enemy = this.enemy;
-    if (!enemy) return events;
+    if (!this.enemies.length) this.spawn(events);
+    if (!this.enemies.length) return events;
 
-    if (enemy.regenPerSec > 0 && enemy.hp > 0) {
-      enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * enemy.regenPerSec * dt);
-    }
-
-    this.tickBleeds(enemy, dt, events);
-    if (!this.enemy) return events;   // bleed finished it off
+    this.tickEnemyState(dt, events);
+    if (!this.enemies.length) return events;
 
     this.tickTalents(dt, events);
-    if (!this.enemy) return events;   // a skill may have finished the enemy
+    if (!this.enemies.length) return events;
 
     // -- hero swing ------------------------------------------------------
     this.heroCooldown -= dt;
-    if (this.heroCooldown <= 0 && this.enemy) {
+    if (this.heroCooldown <= 0 && this.enemies.length) {
       this.heroCooldown += d.attackInterval;
       this.heroAttack(d, events);
     }
 
-    // -- enemy swing -----------------------------------------------------
-    if (this.enemy) {
-      enemy.cooldown -= dt;
+    // -- enemy swings ----------------------------------------------------
+    for (const enemy of [...this.enemies]) {
+      const chill = enemy.ailments.chillMs > 0 ? enemy.ailments.chill : 0;
+      enemy.cooldown -= dt * (1 - chill);
       if (enemy.cooldown <= 0) {
         enemy.cooldown += enemy.interval;
         this.enemyAttack(enemy, d, events);
+        if (this.deathTimer > 0) break;
       }
     }
     return events;
   }
 
-  /** Applies every bleed stack for one step and drops the expired ones. */
-  private tickBleeds(enemy: EnemyInstance, dt: number, events: CombatEvent[]): void {
-    if (!enemy.bleeds.length) return;
-    let total = 0;
-    for (const bleed of enemy.bleeds) {
-      const step = Math.min(dt, bleed.remaining);
-      total += bleed.perSecond * step;
-      bleed.remaining -= step;
-    }
-    enemy.bleeds = enemy.bleeds.filter((b) => b.remaining > 0);
-    if (total < 1) return;
+  /** Regeneration, bleeds and elemental ailments, for every enemy in the pack. */
+  private tickEnemyState(dt: number, events: CombatEvent[]): void {
+    for (const enemy of [...this.enemies]) {
+      if (enemy.hp <= 0) continue;
 
-    const dealt = Math.round(total);
-    enemy.hp -= dealt;
-    events.push({ t: 'heroHit', damage: dealt, crit: false, killed: enemy.hp <= 0 });
-    if (enemy.hp <= 0) this.onEnemyKilled(enemy, this.derived, events);
+      if (enemy.regenPerSec > 0) {
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * enemy.regenPerSec * dt);
+      }
+
+      let total = 0;
+      for (const bleed of enemy.bleeds) {
+        const step = Math.min(dt, bleed.remaining);
+        total += bleed.perSecond * step;
+        bleed.remaining -= step;
+      }
+      enemy.bleeds = enemy.bleeds.filter((b) => b.remaining > 0);
+
+      if (enemy.ailments.burnMs > 0) {
+        total += enemy.ailments.burn * dt;
+        enemy.ailments.burnMs -= dt * 1000;
+      }
+      if (enemy.ailments.chillMs > 0) enemy.ailments.chillMs -= dt * 1000;
+
+      if (total >= 1) {
+        const dealt = Math.round(total);
+        enemy.hp -= dealt;
+        events.push({
+          t: 'heroHit', damage: dealt,
+          flavor: enemy.ailments.burnMs > 0 ? 'burn' : 'bleed',
+          killed: enemy.hp <= 0, slot: enemy.slot,
+        });
+        if (enemy.hp <= 0) this.onEnemyKilled(enemy, this.derived, events);
+      }
+    }
   }
 
   // -- attacks -----------------------------------------------------------
   private mitigate(damage: number, armor: number, level: number, pierce = 0): number {
-    const effective = armor * (1 - pierce);
+    const effective = armor * (1 - clamp(pierce, 0, 0.95));
     const reduction = effective / (effective + ARMOR_K * powerCurve(Math.max(1, level)));
     return Math.max(1, damage * (1 - reduction));
   }
 
   private heroAttack(d: Derived, events: CombatEvent[]): void {
-    const enemy = this.enemy;
-    if (!enemy) return;
+    this.swing(d, events, false);
+    // A double strike is a second full swing, which is why attack speed and
+    // it multiply rather than add.
+    if (this.enemies.length && this.rng.chance(d.doubleStrike)) {
+      this.swing(d, events, true);
+    }
+  }
 
-    if (this.rng.chance(enemy.dodge)) {
-      events.push({ t: 'heroHit', damage: 0, crit: false, killed: false });
+  private swing(d: Derived, events: CombatEvent[], isDouble: boolean): void {
+    const target = this.enemies[0];
+    if (!target) return;
+
+    if (this.rng.chance(target.dodge)) {
+      events.push({ t: 'heroHit', damage: 0, flavor: 'hit', killed: false, slot: target.slot });
       return;
     }
 
     const crit = this.rng.chance(d.critChance);
     let damage = d.attack * this.rng.range(0.9, 1.12);
     if (crit) damage *= d.critDamage;
-    damage = this.mitigate(damage, enemy.armor, enemy.level);
-    this.dealDamage(damage, d, events, crit);
+    if (target.boss) damage *= 1 + d.bossDamage;
+    damage = this.mitigate(damage, target.armor, target.level, d.armorPen);
+
+    const flavor: DamageFlavor = crit ? 'crit' : isDouble ? 'double' : 'hit';
+    this.hit(target, damage, d, events, flavor);
+    if (target.hp > 0) this.applyElements(target, d, events);
   }
 
-  /** Applies damage to the current enemy, handling lifesteal and death. */
-  private dealDamage(damage: number, d: Derived, events: CombatEvent[], crit = false): void {
-    const enemy = this.enemy;
-    if (!enemy) return;
+  /**
+   * Elemental damage riders.
+   *
+   * Each element earns its place by doing something the others do not: fire
+   * burns over time, cold slows the target's swings, lightning arcs to the
+   * rest of the pack. That is what makes an elemental build a build rather
+   * than three interchangeable damage numbers.
+   */
+  private applyElements(target: EnemyInstance, d: Derived, events: CombatEvent[]): void {
+    if (d.elementalTotal <= 0) return;
 
-    const dealt = Math.max(1, Math.round(damage));
+    if (d.fireDamage > 0) {
+      target.ailments.burn = d.fireDamage * 0.55;
+      target.ailments.burnMs = AILMENT_MS;
+    }
+    if (d.coldDamage > 0) {
+      target.ailments.chill = clamp(0.10 + d.coldDamage / (d.attack + 1) * 0.4, 0, 0.45);
+      target.ailments.chillMs = AILMENT_MS;
+      this.hit(target, this.mitigate(d.coldDamage, target.armor, target.level, d.armorPen),
+               d, events, 'hit');
+    }
+    if (d.lightningDamage > 0) {
+      const arc = this.mitigate(d.lightningDamage * 0.7, target.armor, target.level, d.armorPen);
+      for (const other of [...this.enemies]) {
+        if (other === target || other.hp <= 0) continue;
+        this.hit(other, arc, d, events, 'shock');
+      }
+    }
+  }
+
+  /** Applies damage to one enemy, handling execute, lifesteal and death. */
+  private hit(enemy: EnemyInstance, damage: number, d: Derived,
+              events: CombatEvent[], flavor: DamageFlavor): void {
+    if (enemy.hp <= 0) return;
+    let dealt = Math.max(1, Math.round(damage));
+    let finalFlavor = flavor;
+
+    // Execute: below the threshold the enemy simply falls. Bosses are exempt,
+    // or the stat would trivialise the fights the game is built around.
+    if (!enemy.boss && d.executeThreshold > 0 && enemy.hp - dealt > 0 &&
+        enemy.hp - dealt <= enemy.maxHp * d.executeThreshold) {
+      dealt = Math.ceil(enemy.hp);
+      finalFlavor = 'execute';
+    }
+
     enemy.hp -= dealt;
 
     if (d.lifesteal > 0 && this.state.hero.hp < d.maxHp) {
-      const healed = Math.min(Math.max(1, Math.round(dealt * d.lifesteal)), d.maxHp - this.state.hero.hp);
+      const healed = Math.min(Math.max(1, Math.round(dealt * d.lifesteal)),
+                              d.maxHp - this.state.hero.hp);
       if (healed > 0) {
         this.state.hero.hp += healed;
         events.push({ t: 'lifesteal', amount: healed });
@@ -318,11 +427,23 @@ export class Simulation {
     }
 
     const killed = enemy.hp <= 0;
-    events.push({ t: 'heroHit', damage: dealt, crit, killed });
+    events.push({ t: 'heroHit', damage: dealt, flavor: finalFlavor, killed, slot: enemy.slot });
     if (killed) this.onEnemyKilled(enemy, d, events);
   }
 
+  /** Damage spread across the whole pack, used by cleaves and bolts. */
+  private hitAll(damage: number, d: Derived, events: CombatEvent[],
+                 flavor: DamageFlavor, pierce: number, falloff = 0.6): void {
+    for (const [index, enemy] of [...this.enemies].entries()) {
+      if (enemy.hp <= 0) continue;
+      const scaled = damage * (index === 0 ? 1 : falloff);
+      this.hit(enemy, this.mitigate(scaled, enemy.armor, enemy.level, pierce), d, events, flavor);
+    }
+  }
+
   private enemyAttack(enemy: EnemyInstance, d: Derived, events: CombatEvent[]): void {
+    if (enemy.hp <= 0) return;
+
     if (this.rng.chance(d.dodge)) {
       events.push({ t: 'enemyHit', damage: 0, dodged: true, blocked: false });
       return;
@@ -338,6 +459,9 @@ export class Simulation {
     this.state.hero.hp -= dealt;
     events.push({ t: 'enemyHit', damage: dealt, dodged: false, blocked });
 
+    if (d.thorns > 0) {
+      this.hit(enemy, d.thorns, d, events, 'thorns');
+    }
     if (this.state.hero.hp <= 0) this.onHeroDeath(events);
   }
 
@@ -352,12 +476,11 @@ export class Simulation {
       if (!def || def.kind !== 'active' || rank <= 0 || !def.effect) continue;
       if ((this.cooldowns[id] ?? 0) > 0) continue;
 
-      // Never open with a heal at full health or a buff with no target.
       if (def.effect.type === 'heal' && this.state.hero.hp >= this.derived.maxHp * 0.85) continue;
-      if (!this.enemy && def.effect.type !== 'heal') continue;
+      if (!this.enemies.length && def.effect.type !== 'heal') continue;
 
       this.cast(def.id, rank, events);
-      this.cooldowns[id] = talentCooldown(def, rank);
+      this.cooldowns[id] = talentCooldown(def, rank) * (1 - this.derived.cooldownReduction);
     }
   }
 
@@ -366,37 +489,36 @@ export class Simulation {
     const effect = def?.effect;
     if (!effect) return;
     const d = this.derived;
-    const scale = talentScale(def, rank);
+    const scale = talentScale(def, rank) * (1 + d.skillPower);
 
     switch (effect.type) {
       case 'strike': {
-        const enemy = this.enemy;
-        if (!enemy) return;
-        const damage = this.mitigate(d.attack * effect.damageMult * scale, enemy.armor, enemy.level);
+        const target = this.enemies[0];
+        if (!target) return;
+        const damage = this.mitigate(d.attack * effect.damageMult * scale,
+                                     target.armor, target.level, d.armorPen);
         events.push({ t: 'skill', id, damage: Math.round(damage), heal: 0 });
-        this.dealDamage(damage, d, events, false);
+        this.hit(target, damage, d, events, 'crit');
         break;
       }
       case 'cleave': {
-        const enemy = this.enemy;
-        if (!enemy) return;
-        const damage = this.mitigate(d.attack * effect.damageMult * scale, enemy.armor, enemy.level);
-        // Half the hit lands up front, the rest bleeds out over 4s. Against a
-        // boss that is a damage gain; against trash the target dies first.
-        enemy.bleeds.push({ perSecond: (damage * 0.9) / 4, remaining: 4 });
-        events.push({ t: 'skill', id, damage: Math.round(damage), heal: 0 });
-        this.dealDamage(damage, d, events, false);
+        if (!this.enemies.length) return;
+        const raw = d.attack * effect.damageMult * scale;
+        events.push({ t: 'skill', id, damage: Math.round(raw), heal: 0 });
+        // Half the hit lands up front, the rest bleeds out over four seconds.
+        for (const enemy of this.enemies) {
+          enemy.bleeds.push({ perSecond: (raw * 0.5) / 4, remaining: 4 });
+        }
+        this.hitAll(raw, d, events, 'hit', d.armorPen, 0.7);
         break;
       }
       case 'bolt': {
-        const enemy = this.enemy;
-        if (!enemy) return;
-        // Spells bypass half of enemy armour, which is what makes Intellect
-        // builds viable against the armoured late-game enemies.
-        let damage = d.spellPower * effect.spellMult * scale;
-        damage = this.mitigate(damage, enemy.armor, enemy.level, 0.5);
-        events.push({ t: 'skill', id, damage: Math.round(damage), heal: 0 });
-        this.dealDamage(damage, d, events, false);
+        if (!this.enemies.length) return;
+        const raw = d.spellPower * effect.spellMult * scale;
+        events.push({ t: 'skill', id, damage: Math.round(raw), heal: 0 });
+        // Spells bypass half of enemy armour, which is what keeps an Arcana
+        // build viable against the armoured late-game rosters.
+        this.hitAll(raw, d, events, 'shock', Math.max(0.5, d.armorPen), 0.55);
         break;
       }
       case 'heal': {
@@ -407,12 +529,15 @@ export class Simulation {
         break;
       }
       case 'buff': {
-        const stats: Partial<Stats> = {};
-        for (const [key, value] of Object.entries(effect.stats) as [keyof Stats, number][]) {
-          stats[key] = value * scale;
+        const stats: Partial<Record<string, number>> = {};
+        for (const [key, value] of Object.entries(effect.stats)) {
+          stats[key] = (value as number) * scale;
         }
         this.state.buffs = this.state.buffs.filter((b) => b.talentId !== id);
-        this.state.buffs.push({ talentId: id, stats, expiresAt: this.clock + effect.durationMs });
+        this.state.buffs.push({
+          talentId: id, stats: stats as BuffInstance['stats'],
+          expiresAt: this.clock + effect.durationMs,
+        });
         this.invalidate();
         events.push({ t: 'skill', id, damage: 0, heal: 0 });
         break;
@@ -422,6 +547,10 @@ export class Simulation {
 
   // -- outcomes ----------------------------------------------------------
   private onEnemyKilled(enemy: EnemyInstance, d: Derived, events: CombatEvent[]): void {
+    const index = this.enemies.indexOf(enemy);
+    if (index < 0) return;                    // already resolved this tick
+    this.enemies.splice(index, 1);
+
     const state = this.state;
     const zone = this.zone;
     const progress = state.progress;
@@ -441,7 +570,6 @@ export class Simulation {
     for (const item of drop.items) this.acquire(item, events);
 
     events.push({ t: 'kill', enemyId: enemy.def.id, boss: enemy.boss, drop });
-    this.enemy = null;
 
     if (enemy.boss) {
       progress.bossKills++;
@@ -454,16 +582,12 @@ export class Simulation {
       if (progress.kills >= zone.killsPerStage) {
         progress.kills = zone.killsPerStage;
         progress.bossActive = true;
+        // The boss arrives alone; anything still standing withdraws with it.
+        this.enemies = [];
       }
     }
   }
 
-  /**
-   * Moves the run to another zone, resetting stage progress.
-   *
-   * Refuses zones the character has not unlocked, so a stale UI or a hand-
-   * edited save cannot drop a level-3 character into the endgame.
-   */
   travelTo(zoneId: string, events: CombatEvent[] = []): boolean {
     const zone = ZONE_BY_ID[zoneId];
     if (!zone || this.state.hero.level < zone.levelReq) return false;
@@ -474,7 +598,7 @@ export class Simulation {
     progress.kills = 0;
     progress.bossActive = false;
     this.stageDeaths = 0;
-    this.enemy = null;
+    this.enemies = [];
 
     if (zoneIndex(zone.id) > zoneIndex(progress.highestZone)) {
       progress.highestZone = zone.id;
@@ -484,7 +608,6 @@ export class Simulation {
     return true;
   }
 
-  /** The next zone in order, if the character has earned it. */
   nextZone(): ZoneDef | null {
     const next = ZONES[zoneIndex(this.state.progress.zone) + 1];
     return next && this.state.hero.level >= next.levelReq ? next : null;
@@ -497,14 +620,8 @@ export class Simulation {
     if (progress.stage >= zone.stages) {
       const complete = isRunComplete(zone.id, progress.stage);
       events.push({ t: 'zoneCleared', zone: zone.id, runComplete: complete });
-
-      // An idle game has to keep moving on its own. With auto-travel on (the
-      // default) a cleared zone hands the run straight to the next one;
-      // otherwise the run farms this stage until the player chooses.
       const next = this.nextZone();
-      if (!complete && next && this.state.settings.autoTravel) {
-        this.travelTo(next.id, events);
-      }
+      if (!complete && next && this.state.settings.autoTravel) this.travelTo(next.id, events);
       return;
     }
     progress.stage++;
@@ -528,14 +645,12 @@ export class Simulation {
     state.hero.hp = 0;
     state.lifetime.deaths++;
     this.deathTimer = DEATH_DOWNTIME;
-    this.enemy = null;
+    this.enemies = [];
     state.progress.kills = 0;
     state.progress.bossActive = false;
     this.stageDeaths++;
     events.push({ t: 'heroDeath' });
 
-    // Repeated wipes mean the stage is out of reach; step back rather than
-    // leaving an idle player stuck in a loop they cannot win.
     if (this.stageDeaths >= DEATHS_BEFORE_RETREAT && state.progress.stage > 1) {
       state.progress.stage--;
       this.stageDeaths = 0;
@@ -559,13 +674,12 @@ export class Simulation {
       const points = talentPointsFor(hero.level);
       hero.talentPoints += points;
       this.invalidate();
-      hero.hp = this.derived.maxHp;   // a level-up is also a full heal
+      hero.hp = this.derived.maxHp;
       events.push({ t: 'levelUp', level: hero.level, points });
     }
   }
 
   // -- loot handling -----------------------------------------------------
-  /** Routes a fresh drop through auto-sell, auto-equip and the bag. */
   acquire(item: Item, events: CombatEvent[]): void {
     const state = this.state;
     state.lifetime.itemsFound++;
@@ -584,7 +698,17 @@ export class Simulation {
 
     const threshold = state.settings.autoSell;
     const overCap = state.inventory.length >= INVENTORY_CAP;
-    if ((threshold && RARITY_INDEX[item.rarity] <= RARITY_INDEX[threshold]) || overCap) {
+    // Sets and uniques are build pieces, never vendor trash - auto-sell must
+    // not quietly destroy the thing the player is collecting.
+    const protectedItem = !!item.set || !!item.unique;
+    if (!protectedItem &&
+        ((threshold && RARITY_INDEX[item.rarity] <= RARITY_INDEX[threshold]) || overCap)) {
+      state.gold += sellValue(item);
+      state.lifetime.itemsSold++;
+      events.push({ t: 'loot', item, autoSold: true, autoEquipped: false });
+      return;
+    }
+    if (overCap) {
       state.gold += sellValue(item);
       state.lifetime.itemsSold++;
       events.push({ t: 'loot', item, autoSold: true, autoEquipped: false });
@@ -595,12 +719,10 @@ export class Simulation {
     events.push({ t: 'loot', item, autoSold: false, autoEquipped: false });
   }
 
-  /** Equips `item` if its slot is empty or it beats what is worn. */
   private tryAutoEquip(item: Item): boolean {
     const slots = equipSlotsFor(item);
     if (!slots.length) return false;
 
-    // Prefer an empty slot; otherwise target the weakest occupied one.
     const empty = slots.find((s) => !this.state.equipment[s]);
     const target = empty ?? slots.reduce((worst, s) => {
       const a = this.state.equipment[s];
@@ -612,11 +734,12 @@ export class Simulation {
 
     const current = this.state.equipment[target];
     if (current && itemScore(current) >= itemScore(item)) return false;
+    // Never trade a worn set piece for a marginally better loose one; the set
+    // bonus it is holding up does not show in a per-item score.
+    if (current?.set && !item.set && itemScore(item) < itemScore(current) * 1.4) return false;
 
     this.state.equipment[target] = item;
     if (current) {
-      // The displaced item still has to go somewhere. Pushing it blindly is
-      // what let the bag grow past its cap during long idle stretches.
       if (this.state.inventory.length < INVENTORY_CAP) {
         this.state.inventory.push(current);
       } else {
@@ -627,12 +750,10 @@ export class Simulation {
     return true;
   }
 
-  /** Restores the RNG stream position into the save. */
   persistRng(): void {
     this.state.rngState = this.rng.state;
   }
 
-  /** Fast-forwards `ms` of simulation, capped by `maxTicks`. */
   advance(ms: number, maxTicks = 300_000): { events: CombatEvent[]; ticks: number } {
     const ticks = Math.min(Math.floor(ms / TICK_MS), maxTicks);
     const events: CombatEvent[] = [];
@@ -644,7 +765,7 @@ export class Simulation {
 /** Equipment slots an item may occupy, in preference order. */
 export function equipSlotsFor(item: Item): EquipSlot[] {
   const base = BASE_BY_ID[item.base];
-  if (!base) return [];                       // save references a retired base
+  if (!base) return [];
   if (base.slot === 'ring') return ['ring1', 'ring2'];
   return [base.slot];
 }

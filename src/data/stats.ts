@@ -31,6 +31,21 @@ export const STAT_KEYS = [
   'dodge',
   'blockChance',
   'damageReduction',
+  'thorns',
+  // -- build-defining offence -------------------------------------------
+  // Each of these exists to make one way of building the character feel
+  // different, not just stronger: penetration rescues raw damage against
+  // armoured zones, double strike rewards attack speed, execute rewards
+  // clearing packs fast, and the elements each carry their own rider.
+  'armorPen',
+  'doubleStrike',
+  'executeThreshold',
+  'bossDamage',
+  'cooldownReduction',
+  'skillPower',
+  'fireDamage',
+  'coldDamage',
+  'lightningDamage',
   // rewards
   'goldFind',
   'magicFind',
@@ -78,6 +93,30 @@ export const STAT_META: Record<StatKey, StatMeta> = {
   damageReduction: {
     key: 'damageReduction', label: 'stat.damageReduction', format: 'percent', primary: false, higherIsBetter: true,
   },
+  thorns: { key: 'thorns', label: 'stat.thorns', format: 'flat', primary: false, higherIsBetter: true },
+
+  armorPen: { key: 'armorPen', label: 'stat.armorPen', format: 'percent', primary: false, higherIsBetter: true },
+  doubleStrike: {
+    key: 'doubleStrike', label: 'stat.doubleStrike', format: 'percent', primary: false, higherIsBetter: true,
+  },
+  executeThreshold: {
+    key: 'executeThreshold', label: 'stat.executeThreshold', format: 'percent', primary: false, higherIsBetter: true,
+  },
+  bossDamage: {
+    key: 'bossDamage', label: 'stat.bossDamage', format: 'percent', primary: false, higherIsBetter: true,
+  },
+  cooldownReduction: {
+    key: 'cooldownReduction', label: 'stat.cooldownReduction', format: 'percent', primary: false,
+    higherIsBetter: true,
+  },
+  skillPower: {
+    key: 'skillPower', label: 'stat.skillPower', format: 'percent', primary: false, higherIsBetter: true,
+  },
+  fireDamage: { key: 'fireDamage', label: 'stat.fireDamage', format: 'flat', primary: false, higherIsBetter: true },
+  coldDamage: { key: 'coldDamage', label: 'stat.coldDamage', format: 'flat', primary: false, higherIsBetter: true },
+  lightningDamage: {
+    key: 'lightningDamage', label: 'stat.lightningDamage', format: 'flat', primary: false, higherIsBetter: true,
+  },
 
   goldFind: { key: 'goldFind', label: 'stat.goldFind', format: 'percent', primary: false, higherIsBetter: true },
   magicFind: { key: 'magicFind', label: 'stat.magicFind', format: 'percent', primary: false, higherIsBetter: true },
@@ -124,3 +163,23 @@ export function statEntries(stats: Partial<Stats>): [StatKey, number][] {
   }
   return out;
 }
+
+
+/** Stats that read as a damage type on a tooltip, in display order. */
+export const ELEMENTAL_KEYS = ['fireDamage', 'coldDamage', 'lightningDamage'] as const;
+export type ElementalKey = (typeof ELEMENTAL_KEYS)[number];
+
+/**
+ * Which build a stat pushes toward. The character sheet uses this to name the
+ * archetype a player has drifted into, which is most of what makes a build
+ * feel like a decision rather than a pile of numbers.
+ */
+export const STAT_AFFINITY: Partial<Record<StatKey, 'fury' | 'precision' | 'arcana' | 'bulwark'>> = {
+  attackSpeed: 'fury', doubleStrike: 'fury', lifesteal: 'fury', strength: 'fury', attack: 'fury',
+  critChance: 'precision', critDamage: 'precision', armorPen: 'precision',
+  executeThreshold: 'precision', agility: 'precision',
+  spellPower: 'arcana', skillPower: 'arcana', cooldownReduction: 'arcana', intellect: 'arcana',
+  fireDamage: 'arcana', coldDamage: 'arcana', lightningDamage: 'arcana',
+  armor: 'bulwark', maxHp: 'bulwark', blockChance: 'bulwark', damageReduction: 'bulwark',
+  thorns: 'bulwark', vitality: 'bulwark',
+};

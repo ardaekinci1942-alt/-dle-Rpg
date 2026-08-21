@@ -9,9 +9,13 @@
 
 import { clamp } from '../core/format';
 import { powerCurve } from '../data/zones';
-import { BASE_BY_ID, type EquipSlot, type Item, itemStats } from '../data/items';
+import {
+  BASE_BY_ID, type BuildTag, type EquipSlot, type Item, SET_BY_ID, itemStats, weaponSwing,
+} from '../data/items';
 import { PASSIVE_TALENTS } from '../data/skills';
-import { STAT_META, type StatKey, type Stats, addStats, emptyStats } from '../data/stats';
+import {
+  STAT_AFFINITY, STAT_META, type StatKey, type Stats, addStats, emptyStats,
+} from '../data/stats';
 import type { BuffInstance, GameState } from './state';
 
 export type { BuffInstance };
@@ -106,6 +110,60 @@ export function equipmentStats(equipment: Record<EquipSlot, Item | null>): Parti
   return out;
 }
 
+/** How many pieces of each set are currently worn. */
+export function setCounts(equipment: Record<EquipSlot, Item | null>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const item of Object.values(equipment)) {
+    if (item?.set) counts[item.set] = (counts[item.set] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export interface ActiveSetBonus {
+  setId: string;
+  pieces: number;
+  /** Tiers whose piece requirement is met. */
+  active: number[];
+  /** The next tier's piece requirement, if there is one. */
+  next: number | null;
+}
+
+export function activeSets(equipment: Record<EquipSlot, Item | null>): ActiveSetBonus[] {
+  const out: ActiveSetBonus[] = [];
+  for (const [setId, pieces] of Object.entries(setCounts(equipment))) {
+    const def = SET_BY_ID[setId];
+    if (!def) continue;
+    const active = def.tiers.filter((t) => pieces >= t.pieces).map((t) => t.pieces);
+    const next = def.tiers.find((t) => pieces < t.pieces)?.pieces ?? null;
+    out.push({ setId, pieces, active, next });
+  }
+  return out;
+}
+
+/**
+ * Set bonuses, scaled to the wearer's level.
+ *
+ * Percentage entries are used as written; flat ones ride the power curve, or a
+ * six-piece bonus earned at level 20 would be worthless by level 80 and the
+ * set would quietly stop being a build.
+ */
+export function setStats(equipment: Record<EquipSlot, Item | null>, level: number): Partial<Stats> {
+  const out = emptyStats();
+  const curve = powerCurve(level);
+  for (const [setId, pieces] of Object.entries(setCounts(equipment))) {
+    const def = SET_BY_ID[setId];
+    if (!def) continue;
+    for (const tier of def.tiers) {
+      if (pieces < tier.pieces) continue;
+      for (const [key, value] of Object.entries(tier.stats) as [StatKey, number][]) {
+        if (!value) continue;
+        out[key] += STAT_META[key].format === 'percent' ? value : value * curve;
+      }
+    }
+  }
+  return out;
+}
+
 /** Permanent multipliers bought with aether after an ascension. */
 export const ASCENSION_BONUSES: Record<string, { label: string; icon: string; perPoint: Partial<Stats> }> = {
   aether_might: { label: 'ascend.might', icon: 'sword', perPoint: { attackPct: 0.05 } },
@@ -149,23 +207,53 @@ export interface Derived {
   goldFind: number;
   magicFind: number;
   xpGain: number;
+
+  // -- build-defining -----------------------------------------------------
+  /** Fraction of enemy armour ignored. */
+  armorPen: number;
+  /** Chance a swing lands twice. */
+  doubleStrike: number;
+  /** Enemies below this fraction of health are finished instantly. */
+  executeThreshold: number;
+  /** Extra damage against bosses. */
+  bossDamage: number;
+  /** Fraction shaved off every ability cooldown. */
+  cooldownReduction: number;
+  /** Multiplier on ability damage and healing. */
+  skillPower: number;
+  /** Flat elemental damage added to every hit. */
+  fireDamage: number;
+  coldDamage: number;
+  lightningDamage: number;
+  elementalTotal: number;
+  /** Damage returned to an attacker. */
+  thorns: number;
+
   /** Rough overall power, shown on the character sheet. */
   power: number;
+  /** Which archetype the current gear and talents add up to. */
+  build: BuildTag | null;
 }
 
 export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 0): Derived {
-  const raw = emptyStats();
-  addStats(raw, baseStatsForLevel(state.hero.level));
-  addStats(raw, equipmentStats(state.equipment));
-  addStats(raw, talentStats(state.hero.talents, state.hero.level));
-  addStats(raw, ascensionStats(state.ascension.bonuses));
+  // `sourced` holds only what the player chose - gear, talents, sets,
+  // ascension, buffs. `raw` adds what levelling grants on top. Combat reads
+  // `raw`; the build readout reads `sourced`, because levels hand vitality and
+  // hit points to everyone and would make every character read as defensive.
+  const sourced = emptyStats();
+  addStats(sourced, equipmentStats(state.equipment));
+  addStats(sourced, talentStats(state.hero.talents, state.hero.level));
+  addStats(sourced, setStats(state.equipment, state.hero.level));
+  addStats(sourced, ascensionStats(state.ascension.bonuses));
   for (const buff of buffs) {
-    if (buff.expiresAt > now) addStats(raw, buff.stats);
+    if (buff.expiresAt > now) addStats(sourced, buff.stats);
   }
 
-  const weapon = state.equipment.weapon;
-  const weaponBase = weapon ? BASE_BY_ID[weapon.base] : undefined;
-  const swing = weaponBase?.swing ?? UNARMED.swing;
+  const raw = emptyStats();
+  addStats(raw, baseStatsForLevel(state.hero.level));
+  addStats(raw, sourced);
+
+  const swing = state.equipment.weapon ? weaponSwing(state.equipment.weapon) : UNARMED.swing;
 
   // Attributes fold in here rather than at the source so that a point of
   // Strength is worth the same whether it came from a level or a ring.
@@ -202,11 +290,74 @@ export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 
     goldFind: raw.goldFind,
     magicFind: raw.magicFind,
     xpGain: raw.xpGain,
+
+    armorPen: clamp(raw.armorPen, 0, 0.85),
+    doubleStrike: clamp(raw.doubleStrike, 0, 0.85),
+    // Capped low on purpose: execute is a pace tool for clearing trash, not a
+    // way to delete bosses from half health.
+    executeThreshold: clamp(raw.executeThreshold, 0, 0.30),
+    bossDamage: raw.bossDamage,
+    cooldownReduction: clamp(raw.cooldownReduction, 0, 0.70),
+    skillPower: raw.skillPower,
+    fireDamage: raw.fireDamage,
+    coldDamage: raw.coldDamage,
+    lightningDamage: raw.lightningDamage,
+    elementalTotal: raw.fireDamage + raw.coldDamage + raw.lightningDamage,
+    thorns: raw.thorns,
+
     power: Math.round(
       attack * 3 + spellPower * 1.6 + armor * 1.4 + maxHp * 0.35 +
-      (1 / attackInterval) * 120 + raw.critChance * 900,
+      (raw.fireDamage + raw.coldDamage + raw.lightningDamage) * 2.4 +
+      (1 / attackInterval) * 120 + raw.critChance * 900 +
+      raw.doubleStrike * 700 + raw.armorPen * 500,
     ),
+    build: dominantBuild(sourced, state.hero.level),
   };
+}
+
+/**
+ * The archetype a character has drifted into.
+ *
+ * Read off what the player *chose* - gear, talents, sets, buffs - and never
+ * from the stats levelling hands out for free. Levels grant vitality and hit
+ * points to everyone, so including them makes every character in the game
+ * read as a defensive build regardless of what they are actually wearing.
+ */
+export function dominantBuild(sourced: Stats, level: number): BuildTag | null {
+  // Calibrated against the *normalised* scale below, not raw stat magnitudes:
+  // a flat stat arrives divided by the power curve (single digits), while a
+  // percentage arrives as a fraction. Weights taken from `itemScore`, which
+  // works in raw units, would let one percentage outweigh a whole armour set.
+  const weights: Partial<Record<StatKey, number>> = {
+    // percentages
+    attackSpeed: 40, doubleStrike: 45, lifesteal: 45,
+    critChance: 45, critDamage: 18, armorPen: 40, executeThreshold: 120,
+    skillPower: 30, cooldownReduction: 45,
+    blockChance: 30, damageReduction: 80,
+    // flat, already divided by the curve
+    spellPower: 1.6, fireDamage: 1.8, coldDamage: 1.8, lightningDamage: 1.8,
+    armor: 1.5, maxHp: 0.35, thorns: 1.2,
+  };
+
+  // Flat stats ride the power curve while percentages do not, so at level 100
+  // an armour number would outweigh every percentage in the game. Dividing the
+  // flat ones back out puts both kinds in comparable units.
+  const curve = powerCurve(level);
+  const tally: Record<BuildTag, number> = { fury: 0, precision: 0, arcana: 0, bulwark: 0 };
+  for (const [key, weight] of Object.entries(weights) as [StatKey, number][]) {
+    const tag = STAT_AFFINITY[key];
+    if (!tag) continue;
+    const value = sourced[key] ?? 0;
+    tally[tag] += (STAT_META[key].format === 'percent' ? value : value / curve) * weight;
+  }
+
+  const entries = Object.entries(tally) as [BuildTag, number][];
+  entries.sort((a, b) => b[1] - a[1]);
+  const [top, second] = entries;
+  if (!top || top[1] <= 0) return null;
+  // Only claim an archetype when one lead is clear; otherwise the label would
+  // flicker between two on every drop.
+  return second && top[1] < second[1] * 1.25 ? null : top[0];
 }
 
 /**

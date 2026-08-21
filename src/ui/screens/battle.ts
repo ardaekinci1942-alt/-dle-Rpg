@@ -181,16 +181,25 @@ export class BattleScreen {
   private renderLiveBars(): void {
     const snap = this.game.sim.snapshot();
 
-    const heroFill = this.heroPlate.querySelector<HTMLElement>('.bar-fill');
+    const heroFill = this.heroPlate.querySelector<HTMLElement>('.hero-hp .bar-fill');
     if (heroFill) heroFill.style.width = `${clamp(snap.heroHp / snap.heroMaxHp, 0, 1) * 100}%`;
-    const heroLabel = this.heroPlate.querySelector<HTMLElement>('.bar-label');
+    const heroLabel = this.heroPlate.querySelector<HTMLElement>('.hero-hp .bar-label');
     if (heroLabel) heroLabel.textContent = `${fmt(Math.max(0, snap.heroHp))} / ${fmt(snap.heroMaxHp)}`;
 
-    if (snap.enemy) {
-      const fill = this.enemyPlate.querySelector<HTMLElement>('.bar-fill');
-      if (fill) fill.style.width = `${clamp(snap.enemy.hp / snap.enemy.maxHp, 0, 1) * 100}%`;
-      const label = this.enemyPlate.querySelector<HTMLElement>('.bar-label');
-      if (label) label.textContent = `${fmt(Math.max(0, snap.enemy.hp))} / ${fmt(snap.enemy.maxHp)}`;
+    // One bar per pack member; the focused one carries the numbers.
+    const bars = this.enemyPlate.querySelectorAll<HTMLElement>('[data-pack]');
+    for (const el of bars) {
+      const index = Number(el.dataset.pack);
+      const enemy = snap.enemies[index];
+      const fill = el.querySelector<HTMLElement>('.bar-fill');
+      if (!enemy) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = '';
+      if (fill) fill.style.width = `${clamp(enemy.hp / enemy.maxHp, 0, 1) * 100}%`;
+      const label = el.querySelector<HTMLElement>('.bar-label');
+      if (label) label.textContent = `${fmt(Math.max(0, enemy.hp))} / ${fmt(enemy.maxHp)}`;
     }
 
     for (const el of this.cooldownRow.querySelectorAll<HTMLElement>('.cooldown')) {
@@ -224,7 +233,8 @@ export class BattleScreen {
 
     const sig = [
       zone.id, state.progress.stage, state.progress.kills, state.progress.bossActive,
-      state.progress.farming, snap.enemy?.def.id ?? '-', snap.buffs.map((b) => b.talentId).join(),
+      state.progress.farming, snap.enemies.map((e) => e.def.id).join(','),
+      snap.buffs.map((b) => b.talentId).join(),
       Object.keys(state.hero.talents).join(),
     ].join('|');
     if (!force && sig === this.overlaySig) return;
@@ -234,24 +244,32 @@ export class BattleScreen {
     this.zoneStage.textContent = t('battle.stageOf', { stage: state.progress.stage, total: zone.stages });
 
     // -- enemy plate ------------------------------------------------------
-    if (snap.enemy) {
-      replace(this.enemyPlate,
-        h('div', { class: 'name' },
-          snap.enemy.boss ? h('span', { class: 'boss-tag' }, t('battle.boss')) : null,
-          tKey(snap.enemy.def.label),
-          h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${snap.enemy.level}`),
-        ),
-        bar(snap.enemy.hp / snap.enemy.maxHp, 'enemy-hp', ''),
-      );
-    } else {
-      replace(this.enemyPlate);
-    }
+    const front = snap.enemies[0];
+    replace(this.enemyPlate,
+      front
+        ? h('div', { class: 'name' },
+            front.boss ? h('span', { class: 'boss-tag' }, t('battle.boss')) : null,
+            tKey(front.def.label),
+            h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${front.level}`),
+            snap.enemies.length > 1
+              ? h('span', { class: 'pack-tag' }, `×${snap.enemies.length}`)
+              : null,
+          )
+        : null,
+      ...snap.enemies.map((enemy, index) =>
+        h('div', { 'data-pack': String(index), class: index === 0 ? '' : 'pack-minor' },
+          bar(enemy.hp / enemy.maxHp, 'enemy-hp', ''))),
+    );
 
     // -- hero plate -------------------------------------------------------
     replace(this.heroPlate,
       h('div', { class: 'name' }, state.hero.name,
-        h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${state.hero.level}`)),
-      bar(snap.heroHp / snap.heroMaxHp, 'hp', ''),
+        h('span', { class: 'faint tiny' }, ` ${t('ui.level')} ${state.hero.level}`),
+        snap.derived.build
+          ? h('span', { class: `build-tag build-${snap.derived.build}` },
+              tKey(`build.${snap.derived.build}`))
+          : null),
+      h('div', { class: 'hero-hp' }, bar(snap.heroHp / snap.heroMaxHp, 'hp', '')),
     );
 
     // -- kill track -------------------------------------------------------

@@ -33,21 +33,21 @@ export interface ZoneDef {
 
 export const ZONES: ZoneDef[] = [
   { id: 'meadows', label: 'zone.meadows', levelReq: 1, baseLevel: 1, levelPerStage: 1,
-    killsPerStage: 10, stages: 10, reward: 1.0, accent: '#7fc46b' },
+    killsPerStage: 16, stages: 10, reward: 1.0, accent: '#7fc46b' },
   { id: 'thornwood', label: 'zone.thornwood', levelReq: 8, baseLevel: 8, levelPerStage: 1,
-    killsPerStage: 10, stages: 10, reward: 1.6, accent: '#5c9a6a' },
+    killsPerStage: 18, stages: 10, reward: 1.6, accent: '#5c9a6a' },
   { id: 'crypt', label: 'zone.crypt', levelReq: 18, baseLevel: 18, levelPerStage: 2,
-    killsPerStage: 12, stages: 10, reward: 2.6, accent: '#9b8ad6' },
+    killsPerStage: 20, stages: 10, reward: 2.6, accent: '#9b8ad6' },
   { id: 'wastes', label: 'zone.wastes', levelReq: 32, baseLevel: 32, levelPerStage: 2,
-    killsPerStage: 12, stages: 12, reward: 4.2, accent: '#f2803c' },
+    killsPerStage: 22, stages: 12, reward: 4.2, accent: '#f2803c' },
   { id: 'frostpeak', label: 'zone.frostpeak', levelReq: 50, baseLevel: 50, levelPerStage: 3,
-    killsPerStage: 14, stages: 12, reward: 6.8, accent: '#7fd4f0' },
+    killsPerStage: 24, stages: 12, reward: 6.8, accent: '#7fd4f0' },
   { id: 'abyss', label: 'zone.abyss', levelReq: 74, baseLevel: 74, levelPerStage: 3,
-    killsPerStage: 14, stages: 14, reward: 11.0, accent: '#3fd0e8' },
+    killsPerStage: 26, stages: 14, reward: 11.0, accent: '#3fd0e8' },
   { id: 'spire', label: 'zone.spire', levelReq: 104, baseLevel: 104, levelPerStage: 4,
-    killsPerStage: 16, stages: 14, reward: 18.0, accent: '#b07ff0' },
+    killsPerStage: 28, stages: 14, reward: 18.0, accent: '#b07ff0' },
   { id: 'throne', label: 'zone.throne', levelReq: 140, baseLevel: 140, levelPerStage: 5,
-    killsPerStage: 18, stages: 20, reward: 30.0, accent: '#ff5ce0' },
+    killsPerStage: 30, stages: 20, reward: 30.0, accent: '#ff5ce0' },
 ];
 
 export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map((z) => [z.id, z]));

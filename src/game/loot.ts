@@ -16,7 +16,7 @@
 import type { Rng } from '../core/rng';
 import {
   AFFIXES, type AffixDef, BASE_BY_ID, type BaseSlot, type Item, ITEM_BASES,
-  type ItemBase, RARITIES, RARITY, type Rarity, type RolledAffix,
+  type ItemBase, RARITIES, RARITY, type Rarity, type RolledAffix, SETS, UNIQUES,
 } from '../data/items';
 import type { EnemyDef } from '../data/enemies';
 import { type ZoneDef, levelScale, lootLevel } from '../data/zones';
@@ -62,7 +62,8 @@ export function eligibleAffixes(slot: BaseSlot, ilvl: number): AffixDef[] {
  * lands around 33% of range, which leaves headroom for a "this one rolled
  * high" moment without inflating the average item.
  */
-export function rollAffixes(rng: Rng, slot: BaseSlot, ilvl: number, count: number): RolledAffix[] {
+export function rollAffixes(rng: Rng, slot: BaseSlot, ilvl: number, count: number,
+                            floor = 0): RolledAffix[] {
   const pool = eligibleAffixes(slot, ilvl);
   const chosen: RolledAffix[] = [];
   const used = new Set<string>();
@@ -72,7 +73,7 @@ export function rollAffixes(rng: Rng, slot: BaseSlot, ilvl: number, count: numbe
     if (!available.length) break;
     const def = rng.weighted(available.map((a) => [a, a.weight] as [AffixDef, number]));
     used.add(def.id);
-    chosen.push({ id: def.id, roll: rng.skewed(1.8) });
+    chosen.push({ id: def.id, roll: floor + (1 - floor) * rng.skewed(1.8) });
   }
   return chosen;
 }
@@ -87,6 +88,33 @@ export interface RollItemOptions {
   /** Restrict to a slot family, e.g. when a shop stocks only weapons. */
   slot?: BaseSlot;
   base?: string;
+  /** Force a specific named unique. */
+  unique?: string;
+  /** Skip the set and unique rolls; used where a plain item is wanted. */
+  noSpecial?: boolean;
+}
+
+/** Chance that a legendary-or-better drop is a named unique instead. */
+const UNIQUE_CHANCE = 0.16;
+/** Chance that an armour or jewellery drop belongs to a set. */
+const SET_CHANCE = 0.14;
+
+/**
+ * Rolls the base's own stat bands.
+ *
+ * This is the randomness the player feels most directly: two swords of the
+ * same base, rarity and item level differ in how fast they swing and how hard
+ * they hit. Rolls are floored by rarity, so a mythic is never a dud, and drawn
+ * with a mild low bias so a near-perfect roll stays an event.
+ */
+export function rollImplicits(rng: Rng, base: ItemBase, rarity: Rarity): Record<string, number> {
+  const floor = RARITY[rarity].rollFloor;
+  const draw = () => floor + (1 - floor) * rng.skewed(1.35);
+
+  const rolls: Record<string, number> = {};
+  for (const key of Object.keys(base.implicit)) rolls[key] = draw();
+  if (base.swing) rolls.swing = draw();
+  return rolls;
 }
 
 export function rollItem(ctx: LootContext, opts: RollItemOptions): Item {
@@ -102,13 +130,35 @@ export function rollItem(ctx: LootContext, opts: RollItemOptions): Item {
   }
 
   const rarity = opts.rarity ?? rollRarity(rng, opts.magicFind ?? 0);
-  return {
+  const item: Item = {
     uid: ctx.nextUid(),
     base: base.id,
     rarity,
     ilvl,
-    affixes: rollAffixes(rng, base.slot, ilvl, RARITY[rarity].affixes),
+    rolls: rollImplicits(rng, base, rarity),
+    affixes: rollAffixes(rng, base.slot, ilvl, RARITY[rarity].affixes,
+                         RARITY[rarity].rollFloor),
   };
+
+  if (opts.unique && UNIQUES.some((u) => u.id === opts.unique)) {
+    item.unique = opts.unique;
+  } else if (!opts.noSpecial && RARITY_ORDER(rarity) >= RARITY_ORDER('legendary')
+             && rng.chance(UNIQUE_CHANCE)) {
+    const pool = UNIQUES.filter((u) => u.base === base.id);
+    if (pool.length) item.unique = rng.pick(pool).id;
+  }
+
+  if (!item.unique && !opts.noSpecial) {
+    const sets = SETS.filter((s) => s.slots.includes(base.slot));
+    if (sets.length && rng.chance(SET_CHANCE * (1 + (opts.magicFind ?? 0) * 0.3))) {
+      item.set = rng.pick(sets).id;
+    }
+  }
+  return item;
+}
+
+function RARITY_ORDER(rarity: Rarity): number {
+  return RARITIES.indexOf(rarity);
 }
 
 // --------------------------------------------------------------------------
