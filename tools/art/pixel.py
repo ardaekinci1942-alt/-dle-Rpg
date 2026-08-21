@@ -8,6 +8,7 @@ light source fixed at the upper-left.
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
@@ -347,3 +348,400 @@ def _over(src: RGBA, dst: RGBA) -> RGBA:
         round((src[2] * sa + dst[2] * da * (1 - sa)) / oa),
         round(oa * 255),
     )
+
+
+# --------------------------------------------------------------------------
+# premium shading
+# --------------------------------------------------------------------------
+#: 4x4 ordered (Bayer) matrix, normalised to 0..1.
+BAYER4 = [
+    [0.0625, 0.5625, 0.1875, 0.6875],
+    [0.8125, 0.3125, 0.9375, 0.4375],
+    [0.2500, 0.7500, 0.1250, 0.6250],
+    [1.0000, 0.5000, 0.8750, 0.3750],
+]
+
+
+def bayer(x: int, y: int) -> float:
+    return BAYER4[y & 3][x & 3]
+
+
+class Shader:
+    """Banded cel shading with dithered transitions.
+
+    The soft distance-field gradient this replaces reads as an airbrush, which
+    is exactly what makes procedural sprites look unfinished. Real pixel art
+    commits to a small number of hard tone bands and dithers only where two
+    bands meet, so that is what this does: quantise the lighting into `bands`
+    steps, then let an ordered matrix break up the boundary by one step.
+    """
+
+    def __init__(self, canvas: "Canvas", bands: int = 5, dither: float = 0.55) -> None:
+        self.c = canvas
+        self.bands = max(2, bands)
+        self.dither = dither
+
+    def apply(
+        self,
+        mat: Ramp,
+        key=(-0.62, -0.78),
+        rim: RGBA | None = None,
+        rim_dir=(0.7, -0.5),
+        ao: float = 0.35,
+        strength: float = 1.0,
+    ) -> None:
+        c = self.c
+        dist = c._distance_field()
+        if not dist:
+            return
+        maxd = max(dist.values())
+
+        kx, ky = _norm(key)
+        rx, ry = _norm(rim_dir)
+
+        for (x, y), d in dist.items():
+            if c.px[x, y][3] == 0:
+                continue
+            nx, ny = _surface_normal(dist, x, y)
+
+            lam = nx * kx + ny * ky
+            depth = min(1.0, d / max(1.0, maxd * 0.7))
+
+            # raw lighting term, then quantised into hard bands
+            t = 0.52 + (lam * 0.34 + (depth - 0.45) * 0.20) * strength
+            t = max(0.0, min(1.0, t))
+            band = t * (self.bands - 1)
+            low = int(band)
+            frac = band - low
+            # ordered dithering pushes a pixel up one band when its threshold
+            # falls below the fractional part, which reads as a texture rather
+            # than as a gradient
+            if frac > bayer(x, y) * self.dither + (1 - self.dither) * 0.5:
+                low = min(self.bands - 1, low + 1)
+            value = mat.at(low / (self.bands - 1))
+
+            # ambient occlusion in the crevices where the form folds back
+            if ao > 0 and d <= 1.5:
+                crowd = _crowding(c, x, y)
+                if crowd > 0.55:
+                    value = mix(value, mat.deep, ao * (crowd - 0.55) / 0.45)
+
+            c.px[x, y] = value
+
+        if rim is not None:
+            self.rim_light(rim, (rx, ry))
+
+    def rim_light(self, color: RGBA, direction) -> None:
+        """A cool back-light along one edge. Cheap, and it lifts a sprite off
+        the background more than any amount of extra interior detail."""
+        c = self.c
+        dx, dy = _norm(direction)
+        for y in range(c.h):
+            for x in range(c.w):
+                if c.px[x, y][3] == 0:
+                    continue
+                ox = int(round(x + dx * 1.4))
+                oy = int(round(y + dy * 1.4))
+                if c.get(ox, oy)[3] == 0:
+                    c.px[x, y] = mix(c.px[x, y], color, 0.62)
+
+
+def _norm(v) -> tuple[float, float]:
+    x, y = v
+    n = math.hypot(x, y) or 1.0
+    return x / n, y / n
+
+
+def _surface_normal(field: dict[tuple[int, int], float], x: int, y: int) -> tuple[float, float]:
+    gx = field.get((x + 1, y), 0.0) - field.get((x - 1, y), 0.0)
+    gy = field.get((x, y + 1), 0.0) - field.get((x, y - 1), 0.0)
+    n = math.hypot(gx, gy)
+    if n == 0:
+        return 0.0, -1.0
+    # outward normal is the negative gradient of the distance field
+    return -gx / n, -gy / n
+
+
+def _crowding(c: "Canvas", x: int, y: int) -> float:
+    """Fraction of the 5x5 neighbourhood that is solid; high in crevices."""
+    filled = 0
+    for yy in range(y - 2, y + 3):
+        for xx in range(x - 2, x + 3):
+            if c.get(xx, yy)[3]:
+                filled += 1
+    return filled / 25.0
+
+
+# --------------------------------------------------------------------------
+# material texture passes
+# --------------------------------------------------------------------------
+def texture(c: "Canvas", kind: str, mat: Ramp, seed: int = 0, density: float = 1.0) -> None:
+    """Stamps a material pattern over every opaque pixel.
+
+    Texture is what separates "a brown shape" from "leather". Each pattern is
+    driven by position so it stays stable across regenerations.
+    """
+    rng = random.Random(seed)
+    for y in range(c.h):
+        for x in range(c.w):
+            if c.px[x, y][3] == 0:
+                continue
+            cur = c.px[x, y]
+
+            if kind == "scale":
+                # offset rows of arcs
+                row = y // 3
+                ox = x + (row % 2) * 2
+                if ox % 4 == 0 and y % 3 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, -0.30), 0.8 * density)
+                elif ox % 4 == 1 and y % 3 == 1:
+                    c.px[x, y] = mix(cur, shift(cur, 0.16), 0.55 * density)
+
+            elif kind == "fur":
+                if (x * 7 + y * 3) % 11 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, -0.22), 0.7 * density)
+                elif (x * 5 + y * 9) % 13 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, 0.18), 0.5 * density)
+
+            elif kind == "cloth":
+                if y % 4 == 0 and (x + y) % 3 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, -0.18), 0.6 * density)
+
+            elif kind == "metal":
+                # vertical brushing plus an occasional specular streak
+                if x % 5 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, 0.20), 0.45 * density)
+                elif x % 7 == 3:
+                    c.px[x, y] = mix(cur, shift(cur, -0.16), 0.4 * density)
+
+            elif kind == "stone":
+                if rng.random() < 0.10 * density:
+                    c.px[x, y] = mix(cur, shift(cur, -0.26), 0.7)
+                elif rng.random() < 0.06 * density:
+                    c.px[x, y] = mix(cur, shift(cur, 0.16), 0.6)
+
+            elif kind == "bone":
+                if (x * 3 + y * 5) % 17 == 0:
+                    c.px[x, y] = mix(cur, shift(cur, -0.24), 0.55 * density)
+
+            elif kind == "energy":
+                if (x * 3 - y * 2 + int(bayer(x, y) * 6)) % 5 == 0:
+                    c.px[x, y] = mix(cur, mat.spec, 0.45 * density)
+
+
+def contact_shadow(c: "Canvas", cx: float, cy: float, rx: float, ry: float) -> None:
+    """A soft elliptical shadow with a dithered edge, drawn under a sprite."""
+    for yy in range(int(cy - ry) - 1, int(cy + ry) + 2):
+        for xx in range(int(cx - rx) - 1, int(cx + rx) + 2):
+            dx = (xx - cx) / max(0.001, rx)
+            dy = (yy - cy) / max(0.001, ry)
+            d = dx * dx + dy * dy
+            if d > 1.0:
+                continue
+            core = 1.0 - d
+            alpha = 150 * core
+            if core < 0.45 and bayer(xx, yy) > core / 0.45:
+                continue
+            c.set(xx, yy, (8, 6, 16, int(alpha)))
+
+
+# --------------------------------------------------------------------------
+# analytically shaded primitives
+# --------------------------------------------------------------------------
+# A distance field cannot tell a sphere from a slab: its gradient collapses
+# along the medial axis, which puts a star-shaped seam through the middle of
+# every rounded form. Shading each primitive from the normal it actually has
+# is both cheaper and what gives pixel art its solidity, so forms are built
+# from these rather than filled and re-lit afterwards.
+
+LIGHT = (-0.48, -0.62, 0.62)   # key light: upper-left, slightly toward viewer
+
+#: Fraction of a band step over which two tones are allowed to interleave.
+#: Narrow on purpose - the dither is a seam, not a texture.
+TRANSITION_LO = 0.34
+TRANSITION_HI = 0.66
+
+
+def _n3(v):
+    x, y, z = v
+    n = math.sqrt(x * x + y * y + z * z) or 1.0
+    return x / n, y / n, z / n
+
+
+class Shaded:
+    """Draws lit primitives into a canvas."""
+
+    def __init__(self, canvas: "Canvas", bands: int = 5, dither: float = 0.6,
+                 light=LIGHT, ambient: float = 0.30) -> None:
+        self.c = canvas
+        self.bands = max(2, bands)
+        self.dither = dither
+        self.light = _n3(light)
+        self.ambient = ambient
+
+    # -- tone helper -------------------------------------------------------
+    def _tone(self, mat: Ramp, lam: float, x: int, y: int, bias: float = 0.0,
+              dither: bool = True) -> RGBA:
+        t = max(0.0, min(1.0, self.ambient + lam * (1.0 - self.ambient) + bias))
+        band = t * (self.bands - 1)
+        low = int(band)
+        frac = band - low
+
+        # Dither only inside a narrow seam between two bands. Dithering the
+        # whole range turns every surface into static; a flat facet has a
+        # constant fraction, so half its pixels would jump a band for no
+        # reason. Clean bands with a broken edge is what reads as pixel art.
+        if dither and TRANSITION_LO < frac < TRANSITION_HI:
+            local = (frac - TRANSITION_LO) / (TRANSITION_HI - TRANSITION_LO)
+            if local > bayer(x, y):
+                low += 1
+        elif frac >= TRANSITION_HI:
+            low += 1
+
+        return mat.at(min(self.bands - 1, low) / (self.bands - 1))
+
+    def _lambert(self, nx: float, ny: float, nz: float) -> float:
+        lx, ly, lz = self.light
+        return max(0.0, nx * lx + ny * ly + nz * lz)
+
+    # -- primitives --------------------------------------------------------
+    def sphere(self, cx: float, cy: float, rx: float, ry: float, mat: Ramp,
+               bias: float = 0.0, squash: float = 1.0) -> None:
+        """A lit ellipsoid. `squash` flattens the implied depth for discs."""
+        for yy in range(int(math.floor(cy - ry)), int(math.ceil(cy + ry)) + 1):
+            for xx in range(int(math.floor(cx - rx)), int(math.ceil(cx + rx)) + 1):
+                nx = (xx + 0.5 - cx) / rx
+                ny = (yy + 0.5 - cy) / ry
+                r2 = nx * nx + ny * ny
+                if r2 > 1.0:
+                    continue
+                nz = math.sqrt(max(0.0, 1.0 - r2)) * squash
+                self.c.set(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+
+    def capsule(self, x0: float, y0: float, x1: float, y1: float,
+                w0: float, w1: float, mat: Ramp, bias: float = 0.0) -> None:
+        """A lit tapered cylinder - the workhorse for limbs, tails and hafts."""
+        dx, dy = x1 - x0, y1 - y0
+        length = math.hypot(dx, dy)
+        if length < 0.001:
+            self.sphere(x0, y0, w0 / 2, w0 / 2, mat, bias)
+            return
+        ux, uy = dx / length, dy / length
+        px, py = -uy, ux                      # unit perpendicular in screen space
+
+        steps = int(length * 3) + 1
+        for i in range(steps + 1):
+            t = i / steps
+            cx = x0 + dx * t
+            cy = y0 + dy * t
+            r = (w0 + (w1 - w0) * t) / 2
+            if r < 0.4:
+                continue
+            span = int(math.ceil(r)) + 1
+            for k in range(-span, span + 1):
+                u = k / r                     # -1..1 across the cylinder
+                if abs(u) > 1.0:
+                    continue
+                nz = math.sqrt(max(0.0, 1.0 - u * u))
+                nx = px * u
+                ny = py * u
+                xx = int(round(cx + px * k))
+                yy = int(round(cy + py * k))
+                self.c.set(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+
+    def slab(self, points, mat: Ramp, normal=(0.0, 0.0, 1.0), bias: float = 0.0,
+             edge_light: bool = True) -> None:
+        """A flat lit polygon - armour plates, blades, banners, crystal facets."""
+        nx, ny, nz = _n3(normal)
+        lam = self._lambert(nx, ny, nz)
+
+        mask = Canvas(self.c.w, self.c.h)
+        mask.poly(points, (255, 255, 255, 255))
+        for yy in range(self.c.h):
+            for xx in range(self.c.w):
+                if not mask.px[xx, yy][3]:
+                    continue
+                b = bias
+                if edge_light:
+                    # brighten the upper-left border of the facet so adjacent
+                    # plates read as separate pieces rather than one mass
+                    if not mask.get(xx - 1, yy)[3] or not mask.get(xx, yy - 1)[3]:
+                        b += 0.16
+                    elif not mask.get(xx + 1, yy)[3] or not mask.get(xx, yy + 1)[3]:
+                        b -= 0.14
+                self.c.set(xx, yy, self._tone(mat, lam, xx, yy, b, dither=False))
+
+    def cone(self, cx: float, cy: float, w: float, h: float, mat: Ramp,
+             direction: float = -1.0, bias: float = 0.0) -> None:
+        """A lit cone - horns, spikes, helm crests. `direction` -1 points up."""
+        steps = int(abs(h) * 3) + 1
+        for i in range(steps + 1):
+            t = i / steps
+            r = (w / 2) * (1.0 - t)
+            if r < 0.4:
+                continue
+            y = cy + direction * h * t
+            span = int(math.ceil(r)) + 1
+            for k in range(-span, span + 1):
+                u = k / r
+                if abs(u) > 1.0:
+                    continue
+                nz = math.sqrt(max(0.0, 1.0 - u * u))
+                xx = int(round(cx + k))
+                yy = int(round(y))
+                self.c.set(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias))
+
+    def blade(self, x0: float, y0: float, x1: float, y1: float, width: float,
+              mat: Ramp, taper: float = 0.35) -> None:
+        """A lit blade: two bevelled faces meeting at a bright central fuller."""
+        dx, dy = x1 - x0, y1 - y0
+        length = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / length, dy / length
+        px, py = -uy, ux
+
+        steps = int(length * 3) + 1
+        for i in range(steps + 1):
+            t = i / steps
+            cx = x0 + dx * t
+            cy = y0 + dy * t
+            r = (width / 2) * (1.0 - taper * t)
+            if r < 0.4:
+                continue
+            span = int(math.ceil(r)) + 1
+            for k in range(-span, span + 1):
+                u = k / r
+                if abs(u) > 1.0:
+                    continue
+                # two facets: the sign of u picks which way the bevel faces
+                face = 0.72 if u < 0 else -0.72
+                nz = math.sqrt(max(0.0, 1.0 - face * face))
+                lam = self._lambert(px * face, py * face, nz)
+                bias = 0.30 if abs(u) < 0.28 else 0.0     # central fuller
+                xx = int(round(cx + px * k))
+                yy = int(round(cy + py * k))
+                self.c.set(xx, yy, self._tone(mat, lam, xx, yy, bias))
+
+
+def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
+    """Composites `src` onto `dst`, drawing a dark seam where they overlap.
+
+    Characters are assembled back-to-front from separately lit forms. Without
+    a seam an arm crossing a torso in a similar tone melts into it and the
+    silhouette turns to mush; a one-pixel darker line where a nearer form
+    covers a farther one is what keeps the parts readable.
+    """
+    if edge is not None:
+        border: list[tuple[int, int]] = []
+        for y in range(dst.h):
+            for x in range(dst.w):
+                if src.px[x, y][3]:
+                    continue
+                if dst.px[x, y][3] == 0:
+                    continue
+                if any(src.get(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    border.append((x, y))
+        for x, y in border:
+            dst.px[x, y] = mix(dst.px[x, y], edge, 0.72)
+
+    dst.img.alpha_composite(src.img)
+    dst.px = dst.img.load()

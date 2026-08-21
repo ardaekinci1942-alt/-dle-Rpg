@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import scenery
-from creatures import HERO_TIERS, Spec, draw_hero, hero_weapon, render
+from forge import HERO_TIERS, Spec, hero_weapon, paint_hero, render
 from icons import ICONS
 from palette import ZONE_SKIES
 
@@ -31,79 +31,95 @@ OUT = ROOT / "public" / "assets"
 BESTIARY: dict[str, list[Spec]] = {
     "meadows": [
         Spec("green_slime", "blob", skin="slime", eye="#16351f"),
-        Spec("meadow_rat", "beast", skin="fur_grey", tail="whip", eye="#ff9a5c", scale=0.72),
-        Spec("wild_boar", "beast", skin="fur_brown", tail="bushy", horns=1, eye="#ffd45c", scale=0.95),
+        Spec("meadow_rat", "beast", skin="fur_grey", tail="whip", eye="#ff9a5c",
+             scale=0.72, tex="fur"),
+        Spec("wild_boar", "beast", skin="fur_brown", tail="bushy", horns=1, eye="#ffd45c",
+             scale=0.95, tex="fur"),
         Spec("road_bandit", "humanoid", skin="flesh", cloth="leather", metal="none",
-             weapon="dagger", hood=True, eye="#ff6b7f"),
-        Spec("bandit_chief", "humanoid", skin="flesh", cloth="leather", metal="iron", accent="bronze",
-             weapon="axe", eye="#ff4d4d", scale=1.12, boss=True),
+             weapon="dagger", hood=True, eye="#ff6b7f", tex="cloth"),
+        Spec("bandit_chief", "humanoid", skin="flesh", cloth="leather", metal="iron",
+             accent="bronze", weapon="axe", eye="#ff4d4d", scale=1.08, boss=True),
     ],
     "thornwood": [
-        Spec("dire_wolf", "beast", skin="fur_grey", tail="bushy", eye="#8fd4ff", scale=0.9),
+        Spec("dire_wolf", "beast", skin="fur_grey", tail="bushy", eye="#8fd4ff",
+             scale=0.9, tex="fur"),
         Spec("goblin_raider", "humanoid", skin="flesh_green", cloth="leather", metal="none",
-             weapon="club", eye="#ffd45c", scale=0.82),
-        Spec("thorn_sprite", "flyer", skin="flesh_green", wings="insect", eye="#eaff7a", scale=0.8),
-        Spec("giant_spider", "arachnid", skin="chitin", eye="#ff4d6d", scale=0.85, legs=8),
+             weapon="club", eye="#ffd45c", scale=0.82, tex="cloth"),
+        Spec("thorn_sprite", "flyer", skin="flesh_green", wings="insect", accent="arcane",
+             eye="#eaff7a", scale=0.8),
+        Spec("giant_spider", "arachnid", skin="chitin", eye="#ff4d6d", scale=0.85),
         Spec("goblin_warlord", "humanoid", skin="flesh_green", cloth="leather", metal="bronze",
-             accent="gold", weapon="axe", horns=1, eye="#ff8a3c", scale=1.15, boss=True),
+             accent="gold", weapon="axe", horns=1, eye="#ff8a3c", scale=1.1, boss=True),
     ],
     "crypt": [
         Spec("restless_skeleton", "undead", cloth="none", weapon="sword", eye="#7fe8ff"),
-        Spec("rotting_zombie", "humanoid", skin="flesh_green", cloth="leather", metal="none", eye="#d8ff7a"),
+        Spec("rotting_zombie", "humanoid", skin="flesh_green", cloth="leather", metal="none",
+             eye="#d8ff7a", tex="cloth"),
         Spec("crypt_bat", "flyer", skin="chitin", wings="bat", eye="#ff5c6d", scale=0.7),
         Spec("wailing_ghost", "undead", cloth="shadow", hood=True, eye="#b8e8ff", scale=0.95),
         Spec("bone_colossus", "undead", cloth="none", weapon="scythe", crown=True,
-             eye="#8affd4", scale=1.25, boss=True),
+             eye="#8affd4", scale=1.18, boss=True),
     ],
     "wastes": [
         Spec("ember_imp", "flyer", skin="ember", wings="bat", horns=1, eye="#ffe08a", scale=0.75),
-        Spec("magma_golem", "construct", metal="stone", accent="ember", eye="#ff7a3c", aura="ember"),
+        Spec("magma_golem", "construct", metal="stone", accent="ember", eye="#ff7a3c",
+             aura="ember"),
         Spec("ash_wraith", "undead", cloth="shadow", hood=True, eye="#ff9a3c"),
-        Spec("salamander", "beast", skin="ember", tail="whip", spikes=5, eye="#fff0a8", scale=0.9),
-        Spec("cinder_drake", "dragon", skin="ember", eye="#fff0a8", aura="ember", scale=1.0, boss=True),
+        Spec("salamander", "beast", skin="ember", tail="whip", spikes=5, eye="#fff0a8",
+             scale=0.9, tex="scale"),
+        Spec("cinder_drake", "dragon", skin="ember", eye="#fff0a8", aura="ember",
+             scale=1.0, boss=True),
     ],
     "frostpeak": [
-        Spec("frost_wolf", "beast", skin="fur_white", tail="bushy", eye="#7fd4f0", scale=0.92),
+        Spec("frost_wolf", "beast", skin="fur_white", tail="bushy", eye="#7fd4f0",
+             scale=0.92, tex="fur"),
         Spec("ice_shard", "elemental", skin="frost", eye="#d8f6ff", scale=0.85),
-        Spec("snow_yeti", "beast", skin="fur_white", horns=1, spikes=4, eye="#5fb4e8", scale=1.15),
+        Spec("snow_yeti", "beast", skin="fur_white", horns=1, spikes=4, eye="#5fb4e8",
+             scale=1.12, tex="fur"),
         Spec("frost_mage", "humanoid", skin="flesh_pale", cloth="frost", metal="none",
              weapon="staff", hood=True, eye="#8fe8ff"),
         Spec("frost_titan", "construct", metal="frost", accent="frost", eye="#d8f6ff",
-             aura="frost", scale=1.15, boss=True),
+             aura="frost", scale=1.12, boss=True),
     ],
     "abyss": [
         Spec("deep_lurker", "aberration", skin="chitin", eye="#3fd0e8", eyes=3, scale=0.85),
         Spec("kraken_spawn", "aberration", skin="void", eye="#5ee0d0", eyes=4),
         Spec("abyss_siren", "humanoid", skin="flesh_pale", cloth="frost", metal="none",
-             weapon="staff", eye="#7fffd4"),
-        Spec("angler_horror", "flyer", skin="chitin", wings="insect", eye="#eaff5c", scale=0.95),
-        Spec("leviathan", "dragon", skin="frost", eye="#7fffd4", aura="arcane", scale=1.05, boss=True),
+             weapon="staff", eye="#7fffd4", tex="cloth"),
+        Spec("angler_horror", "flyer", skin="chitin", wings="insect", accent="arcane",
+             eye="#eaff5c", scale=0.95),
+        Spec("leviathan", "dragon", skin="frost", eye="#7fffd4", aura="arcane",
+             scale=1.05, boss=True),
     ],
     "spire": [
-        Spec("arcane_sentry", "construct", metal="steel", accent="arcane", eye="#5ee0d0", aura="arcane"),
+        Spec("arcane_sentry", "construct", metal="steel", accent="arcane", eye="#5ee0d0",
+             aura="arcane"),
         Spec("void_acolyte", "humanoid", skin="flesh_pale", cloth="void", metal="none",
              weapon="staff", hood=True, eye="#c89aff"),
         Spec("mirror_knight", "humanoid", skin="flesh_pale", cloth="obsidian", metal="steel",
-             accent="arcane", weapon="sword", eye="#8fd4ff", scale=1.05),
+             accent="arcane", weapon="sword", eye="#8fd4ff", scale=1.03),
         Spec("rune_wisp", "elemental", skin="arcane", eye="#d8fff4", scale=0.8),
-        Spec("archmagus", "humanoid", skin="flesh_pale", cloth="void", metal="none", accent="arcane",
-             weapon="staff", hood=True, crown=True, eye="#ff9aff", scale=1.2, boss=True),
+        Spec("archmagus", "humanoid", skin="flesh_pale", cloth="void", metal="none",
+             accent="arcane", weapon="staff", hood=True, crown=True, eye="#ff9aff",
+             scale=1.12, boss=True),
     ],
     "throne": [
-        Spec("void_reaver", "aberration", skin="void", eye="#ff5ce0", eyes=5, aura="void", scale=1.05),
-        Spec("fallen_seraph", "humanoid", skin="flesh_pale", cloth="void", metal="gold", accent="gold",
-             weapon="sword", wings="feather", eye="#fff0a8", scale=1.1),
+        Spec("void_reaver", "aberration", skin="void", eye="#ff5ce0", eyes=5, aura="void",
+             scale=1.02),
+        Spec("fallen_seraph", "humanoid", skin="flesh_pale", cloth="void", metal="gold",
+             accent="gold", weapon="sword", wings="feather", eye="#fff0a8", scale=1.05),
         Spec("chaos_hound", "beast", skin="shadow", tail="spade", horns=1, spikes=6,
-             eye="#ff4d6d", scale=1.0),
-        Spec("star_devourer", "elemental", skin="void", eye="#ff9aff", scale=1.1),
-        Spec("aether_sovereign", "dragon", skin="void", eye="#ff5ce0", aura="void", scale=1.08, boss=True),
+             eye="#ff4d6d", scale=1.0, tex="scale"),
+        Spec("star_devourer", "elemental", skin="void", eye="#ff9aff", scale=1.05),
+        Spec("aether_sovereign", "dragon", skin="void", eye="#ff5ce0", aura="void",
+             scale=1.08, boss=True),
     ],
 }
 
 HERO_WEAPONS = ["sword", "axe", "mace", "dagger", "spear", "bow", "staff"]
-# Not every icon class has its own held-weapon painter; these map onto one.
-WEAPON_ART = {"sword": "sword", "axe": "axe", "mace": "club", "dagger": "dagger",
-              "spear": "sword", "bow": "bow", "staff": "staff"}
+#: Item-base weapon class -> held-weapon painter. Every class now has its own.
+WEAPON_ART = {"sword": "sword", "axe": "axe", "mace": "mace", "dagger": "dagger",
+              "spear": "spear", "bow": "bow", "staff": "staff"}
 
 
 def ensure(path: Path) -> Path:
@@ -130,7 +146,7 @@ def main() -> int:
 
     # -- hero -------------------------------------------------------------
     for tier in HERO_TIERS:
-        draw_hero(tier).save(str(sprites / f"hero_{tier.key}.png"))
+        paint_hero(tier).save(str(sprites / f"hero_{tier.key}.png"))
     for w in HERO_WEAPONS:
         hero_weapon(WEAPON_ART[w]).save(str(sprites / f"weapon_{w}.png"))
     manifest["hero"] = {
