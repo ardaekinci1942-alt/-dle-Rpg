@@ -23,7 +23,7 @@ const RESET_COST = (level: number) => Math.round(250 * Math.pow(1.08, level));
  * to do with progress that is not gear - and because a phone cannot carry nine
  * tab targets without them becoming guesses.
  */
-type Track = 'talents' | 'pets' | 'research';
+export type Track = 'talents' | 'pets' | 'research';
 
 export class TalentsScreen {
   readonly el: HTMLElement;
@@ -38,6 +38,12 @@ export class TalentsScreen {
     this.body = h('div', { class: 'scroll' });
     this.el = h('div', { class: 'screen' }, this.body);
     game.emitter.on('changed', () => this.update());
+  }
+
+  /** Opens straight onto one track, for a shortcut from elsewhere. */
+  showTrack(track: Track): void {
+    this.track = track;
+    this.update();
   }
 
   onShow(): void {

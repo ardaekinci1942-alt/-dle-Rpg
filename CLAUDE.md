@@ -144,6 +144,20 @@ clear it" with the same armour curve and attack interval the live fight uses, so
 the card can promise an outcome and be telling the truth, and a daily cannot be
 re-rolled until the dice agree. A key is only spent on a clear.
 
+**The home screen holds the loop.** The stage, the worn nine, the abilities and
+the forge are one scrolling column - two columns on a wide window - because a
+player should never have to go looking for the things they touch every minute.
+The deeper screens still exist for depth; nothing that matters lives only there.
+Currency chips in the top bar are buttons that jump to where that currency
+comes from.
+
+**Characters are supersampled.** `ART_SCALE` in `tools/art/pixel.py` is how many
+device pixels one logical unit of character art is worth. Painters keep drawing
+in a 96-unit space; `Canvas` resolves it finer. Two rules follow: a painter
+reads and writes *logical* pixels (`set`, `get`, `blend`, `erase` - never
+`px[...]` directly), and a whole-buffer pass walks `w`/`h` and probes with
+`getdev`. Mixing the two writes a stray mark in the corner of the frame.
+
 **Fights are packs.** Up to `MAX_PACK` enemies at once. The hero focuses the
 front one; cleaves, lightning arcs and thorns reach the rest. Packs are what
 keep the kill counter moving at an idle game's rate, and what gives area

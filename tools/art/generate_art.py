@@ -20,7 +20,7 @@ from forge import (
     CLIPS, FRAME_COUNT, HERO_TIERS, Pose, SIZE as SPRITE_SIZE, Spec, hero_weapon,
     paint_hero, pose_for, render_strip,
 )
-from pixel import Canvas
+from pixel import ART_SCALE, Canvas
 from icons import ICONS
 from palette import ZONE_SKIES
 
@@ -143,7 +143,9 @@ def main() -> int:
     # the runtime plays animation by picking a source rectangle rather than
     # loading a file per frame.
     manifest["animation"] = {
-        "size": SPRITE_SIZE,
+        # Source pixels per frame, which the supersample makes larger than
+        # the logical size the painters draw in.
+        "size": SPRITE_SIZE * ART_SCALE,
         "frames": FRAME_COUNT,
         "clips": [{"name": c.name, "frames": c.frames, "fps": c.fps, "loop": c.loop}
                   for c in CLIPS],
@@ -160,11 +162,13 @@ def main() -> int:
 
     # -- hero -------------------------------------------------------------
     def strip(paint) -> Canvas:
-        out = Canvas(SPRITE_SIZE * FRAME_COUNT, SPRITE_SIZE)
+        out = Canvas(SPRITE_SIZE * FRAME_COUNT, SPRITE_SIZE, ART_SCALE)
         index = 0
         for clip in CLIPS:
             for frame in range(clip.frames):
-                out.blit(paint(pose_for(clip.name, frame, clip.frames)), index * SPRITE_SIZE, 0)
+                # `blit` composites device pixels, so the offset is device too.
+                out.blit(paint(pose_for(clip.name, frame, clip.frames)),
+                         index * SPRITE_SIZE * ART_SCALE, 0)
                 index += 1
         return out
 

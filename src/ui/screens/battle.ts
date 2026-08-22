@@ -20,6 +20,7 @@ import { preloadZone } from '../../render/assets';
 import { enemiesOfZone, bossOfZone } from '../../data/enemies';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
+import { forgeStrip, gearStrip, skillStrip } from './home';
 import { iconUrl, openModal, toast, zoneTitle} from '../components';
 
 export class BattleScreen {
@@ -39,6 +40,7 @@ export class BattleScreen {
   private deathVeil: HTMLElement;
   private modeBtn: HTMLButtonElement;
 
+  private homeBody: HTMLElement;
   private raf = 0;
   private lastTime = 0;
   /** Signature of everything the overlay shows, so redraws stay rare. */
@@ -68,7 +70,14 @@ export class BattleScreen {
       },
     });
 
+    this.homeBody = h('div', { class: 'home-body' });
+
+    // One scrolling column: the fight, then the gear, then the forge. The
+    // reference this is measured against never makes the player leave the
+    // home screen to touch the two things they touch every minute, and that
+    // turns out to be most of what "I can find everything" means.
     this.el = h('div', { class: 'screen' },
+      h('div', { class: 'home' },
       h('div', { class: 'stage-wrap' },
         this.canvas,
         h('div', { class: 'stage-overlay' },
@@ -92,6 +101,8 @@ export class BattleScreen {
         h('button', { class: 'btn', onclick: () => this.openTravel() },
           pixelImg(iconUrl('scroll'), ''), t('battle.travel')),
       ),
+      this.homeBody,
+      ),
     );
 
     this.stage = new BattleStage(this.canvas);
@@ -101,6 +112,7 @@ export class BattleScreen {
     game.emitter.on('changed', () => {
       this.applyOptions();
       this.renderOverlay(true);
+      if (this.el.classList.contains('active')) this.renderHome();
     });
 
     window.addEventListener('resize', () => this.stage.resize());
@@ -114,9 +126,18 @@ export class BattleScreen {
     };
   }
 
+  /** The panels under the stage: gear, then the forge. */
+  private renderHome(): void {
+    replace(this.homeBody,
+      gearStrip(this.game, () => this.renderHome()),
+      skillStrip(this.game),
+      forgeStrip(this.game, () => this.renderHome()));
+  }
+
   onShow(): void {
     this.stage.resize();
     this.renderOverlay(true);
+    this.renderHome();
     void this.preload();
     if (!this.raf) {
       this.lastTime = performance.now();
@@ -293,10 +314,16 @@ export class BattleScreen {
     // -- cooldowns --------------------------------------------------------
     const actives = Object.keys(state.hero.talents)
       .filter((id) => TALENT_BY_ID[id]?.kind === 'active' && (state.hero.talents[id] ?? 0) > 0);
+    // Named, not just drawn: a row of anonymous circles tells a player that
+    // something fired, never what. The name under each one is the difference
+    // between an ability and a light.
     replace(this.cooldownRow, ...actives.map((id) =>
-      h('div', { class: 'cooldown', 'data-talent': id, title: tKey(TALENT_BY_ID[id].label) },
-        pixelImg(iconUrl(TALENT_BY_ID[id].icon), ''),
-        h('div', { class: 'sweep' }),
+      h('div', { class: 'cooldown-slot' },
+        h('div', { class: 'cooldown', 'data-talent': id, title: tKey(TALENT_BY_ID[id].label) },
+          pixelImg(iconUrl(TALENT_BY_ID[id].icon), ''),
+          h('div', { class: 'sweep' }),
+        ),
+        h('span', { class: 'cd-name' }, tKey(TALENT_BY_ID[id].label)),
       )));
 
     // -- buffs ------------------------------------------------------------

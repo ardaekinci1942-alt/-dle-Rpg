@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from palette import mat
-from pixel import INK_WEIGHT, Canvas, Ramp, RGBA, hex_to_rgba, mix, ramp, shift
+from pixel import ART_SCALE, INK_WEIGHT, Canvas, Ramp, RGBA, hex_to_rgba, mix, ramp, shift
 
 SIZE = 64
 BASE_Y = 57
@@ -56,12 +56,12 @@ class Layered:
         self._layers: list[tuple[Canvas, Ramp | None, float]] = []
 
     def layer(self, material: Ramp | None = None, strength: float = 1.0) -> Canvas:
-        c = Canvas(SIZE, SIZE)
+        c = Canvas(SIZE, SIZE, ART_SCALE)
         self._layers.append((c, material, strength))
         return c
 
     def flatten(self) -> Canvas:
-        out = Canvas(SIZE, SIZE)
+        out = Canvas(SIZE, SIZE, ART_SCALE)
         for canvas, material, strength in self._layers:
             if material is not None:
                 canvas.shade_body(material, strength=strength)
@@ -239,12 +239,12 @@ def draw_humanoid(spec: Spec) -> Canvas:
              (MID_X + 8 * s, head_cy + 10 * s), (MID_X - 7 * s, head_cy + 9 * s)],
             cloth.base,
         )
-        cut = Canvas(SIZE, SIZE)
+        cut = Canvas(SIZE, SIZE, ART_SCALE)
         cut.ellipse(MID_X + 3, head_cy + 2, 5.0 * s, 4.2 * s, (0, 0, 0, 255))
         for y in range(SIZE):
             for x in range(SIZE):
                 if cut.get(x, y)[3]:
-                    hood.px[x, y] = (0, 0, 0, 0)
+                    hood.erase(x, y)
         void = L.layer(None)
         void.ellipse(MID_X + 3, head_cy + 2, 5.0 * s, 4.2 * s, hex_to_rgba("#0d0a16"))
         _eyes(void, MID_X + 3, head_cy + 2, 2, hex_to_rgba(spec.eye), spec.eyes)
@@ -338,7 +338,7 @@ def draw_blob(spec: Spec) -> Canvas:
     # clip to the ground line
     for y in range(BASE_Y, SIZE):
         for x in range(SIZE):
-            body.px[x, y] = (0, 0, 0, 0)
+            body.erase(x, y)
 
     gloss = L.layer(None)
     gloss.ellipse(MID_X - 6 * s, cy - 4 * s, 3.4 * s, 2.2 * s, mix(goo.spec, (255, 255, 255, 255), 0.45))
@@ -404,13 +404,13 @@ def draw_undead(spec: Spec) -> Canvas:
 
     ribs = L.layer(bone)
     _torso(ribs, MID_X, shoulder_y, round(13 * s), waist_y - shoulder_y, bone.base, taper=0.55)
-    gap = Canvas(SIZE, SIZE)
+    gap = Canvas(SIZE, SIZE, ART_SCALE)
     for i in range(3):
         gap.rect(MID_X - 6, shoulder_y + 4 + i * 3, 13, 1, (0, 0, 0, 255))
     for y in range(SIZE):
         for x in range(SIZE):
             if gap.get(x, y)[3] and ribs.get(x, y)[3]:
-                ribs.px[x, y] = shift(bone.base, -0.5)
+                ribs.set(x, y, shift(bone.base, -0.5))
 
     front = L.layer(bone)
     hand = (MID_X + 11 * s, waist_y - 3)
@@ -636,7 +636,7 @@ ARCHETYPES: dict[str, Callable[[Spec], Canvas]] = {
 # weapons (also exported standalone for the hero's equipment layer)
 # --------------------------------------------------------------------------
 def _weapon_canvas(spec: Spec, hand: tuple[float, float]) -> Canvas:
-    c = Canvas(SIZE, SIZE)
+    c = Canvas(SIZE, SIZE, ART_SCALE)
     draw_weapon(c, spec.weapon, hand[0], hand[1], spec.metal, spec.accent, spec.scale)
     return c
 
@@ -697,9 +697,9 @@ def draw_weapon(c: Canvas, kind: str, hx: float, hy: float, metal_name: str = "s
 def render(spec: Spec) -> Canvas:
     """Draw a creature and finish it with an outline and contact shadow."""
     body = ARCHETYPES[spec.archetype](spec)
-    body.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT)
+    body.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT * ART_SCALE)
 
-    out = Canvas(SIZE, SIZE)
+    out = Canvas(SIZE, SIZE, ART_SCALE)
     if spec.archetype not in ("flyer", "elemental"):
         out.shadow_blob(MID_X, BASE_Y + 2, 15 * spec.scale, 3.6 * spec.scale, 80)
     out.blit(body)
@@ -828,12 +828,12 @@ def draw_hero(tier: HeroTier) -> Canvas:
         hl = L.layer(metal)
         hl.ellipse(MID_X + 1, head_cy - 1, 7.6, 7.4, metal.base)
         hl.rect(MID_X - 7, head_cy - 1, 16, 5, metal.base)
-        slit = Canvas(SIZE, SIZE)
+        slit = Canvas(SIZE, SIZE, ART_SCALE)
         slit.rect(MID_X + 1, head_cy - 1, 7, 3, (0, 0, 0, 255))
         for y in range(SIZE):
             for x in range(SIZE):
                 if slit.get(x, y)[3] and hl.get(x, y)[3]:
-                    hl.px[x, y] = hex_to_rgba("#0e0a18")
+                    hl.set(x, y, hex_to_rgba("#0e0a18"))
         crest = L.layer(accent)
         if tier.helm == "winged":
             for side in (-1, 1):
@@ -850,11 +850,11 @@ def draw_hero(tier: HeroTier) -> Canvas:
         _eyes(eye, MID_X + 3, head_cy, 2, hex_to_rgba("#8fd4ff"), 2)
 
     out = L.flatten()
-    out.outline(hex_to_rgba("#140f22", 240), weight=INK_WEIGHT)
+    out.outline(hex_to_rgba("#140f22", 240), weight=INK_WEIGHT * ART_SCALE)
     if tier.glow:
         out.glow(mat(tier.glow).base, radius=3, strength=0.35)
 
-    final = Canvas(SIZE, SIZE)
+    final = Canvas(SIZE, SIZE, ART_SCALE)
     final.shadow_blob(MID_X, BASE_Y + 2, 14, 3.4, 85)
     final.blit(out)
     return final
@@ -862,7 +862,7 @@ def draw_hero(tier: HeroTier) -> Canvas:
 
 def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold") -> Canvas:
     """Weapon rendered on its own layer, anchored to the hero's front hand."""
-    c = Canvas(SIZE, SIZE)
+    c = Canvas(SIZE, SIZE, ART_SCALE)
     draw_weapon(c, kind, MID_X + 12.0, 34.0, metal_name, accent_name, 1.0)
-    c.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT)
+    c.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT * ART_SCALE)
     return c

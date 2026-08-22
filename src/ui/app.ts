@@ -126,6 +126,24 @@ export class App {
     this.renderBadges();
   }
 
+  /**
+   * Jumps to the screen where a resource comes from.
+   *
+   * Wired to the currency chips in the top bar: tapping the egg count is how a
+   * player finds the hatchery, rather than by opening tabs until they see one.
+   * That shortcut is most of the difference between a game you can read and a
+   * game you have to learn.
+   */
+  goto(target: 'shop' | 'smithy' | 'dungeons' | 'pets'): void {
+    if (target === 'pets') {
+      this.select('talents');
+      (this.screens.talents as TalentsScreen).showTrack('pets');
+      return;
+    }
+    this.select('town');
+    (this.screens.town as TownScreen).showPanel(target);
+  }
+
   /** Re-applies every visible string after a language change. */
   refreshLanguage(): void {
     this.buildTabs();
@@ -171,14 +189,15 @@ export class App {
         ),
       ),
       h('div', { class: 'spacer' }),
-      state.gems > 0
-        ? h('div', { class: 'currency gems', title: tKey('mat.gems') },
-            pixelImg(iconUrl('ring'), ''), fmt(state.gems, 0))
-        : null,
-      state.eggs > 0
-        ? h('div', { class: 'currency eggs', title: tKey('mat.eggs') },
-            pixelImg(iconUrl('lootbox'), ''), fmt(state.eggs, 0))
-        : null,
+      h('div', { class: 'wallet' },
+      h('button', {
+        class: 'currency gems', title: tKey('mat.gems'),
+        onclick: () => this.goto('dungeons'),
+      }, pixelImg(iconUrl('ring'), ''), fmt(state.gems, 0), h('span', { class: 'plus' }, '+')),
+      h('button', {
+        class: 'currency eggs', title: tKey('mat.eggs'),
+        onclick: () => this.goto('pets'),
+      }, pixelImg(iconUrl('lootbox'), ''), fmt(state.eggs, 0), h('span', { class: 'plus' }, '+')),
       state.materials.dust > 0
         ? h('div', { class: 'currency dust', title: tKey('mat.dust') },
             pixelImg(iconUrl('mace'), ''), fmt(state.materials.dust, 0))
@@ -187,9 +206,12 @@ export class App {
         ? h('div', { class: 'currency essence', title: tKey('mat.essence') },
             pixelImg(iconUrl('shard'), ''), fmt(state.materials.essence, 0))
         : null,
-      h('div', { class: 'currency gold' },
-        pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0)),
+      h('button', {
+        class: 'currency gold', title: tKey('town.shop'),
+        onclick: () => this.goto('shop'),
+      }, pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0), h('span', { class: 'plus' }, '+')),
       this.dev.launcher,
+      ),
     );
   }
 }

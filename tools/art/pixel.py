@@ -99,24 +99,53 @@ def ramp(value: str) -> Ramp:
 # canvas
 # --------------------------------------------------------------------------
 class Canvas:
-    """A fixed-size RGBA pixel buffer with chunky drawing primitives."""
+    """An RGBA buffer that painters address in logical units.
 
-    def __init__(self, width: int, height: int) -> None:
-        self.w = width
-        self.h = height
-        self.img = Image.new("RGBA", (width, height), TRANSPARENT)
+    A painter draws a character in a 96-unit space and does not care how many
+    real pixels that becomes. `scale` is how many device pixels one logical
+    unit is worth: at 1 the drawing is exactly the pixel art it always was, at
+    2 every curve and every ink line is resolved twice as finely, which is the
+    difference between a line that reads as drawn and one that reads as a
+    staircase.
+
+    Two coordinate spaces, kept straight by naming: methods taking a shape
+    (`ellipse`, `poly`, `set`…) are in logical units, while whole-buffer passes
+    (`outline`, `glow`, `stamp`…) walk `self.w`/`self.h`, which are device.
+    """
+
+    def __init__(self, width: int, height: int, scale: int = 1) -> None:
+        self.s = max(1, int(scale))
+        self.lw = width
+        self.lh = height
+        self.w = width * self.s
+        self.h = height * self.s
+        self.img = Image.new("RGBA", (self.w, self.h), TRANSPARENT)
         self.px = self.img.load()
 
     # -- raw access --------------------------------------------------------
-    def set(self, x: int, y: int, color: RGBA) -> None:
-        x, y = int(x), int(y)
+    def setdev(self, x: int, y: int, color: RGBA) -> None:
+        """Writes exactly one device pixel. The inner loop of every shape."""
         if 0 <= x < self.w and 0 <= y < self.h and color[3]:
             if color[3] == 255:
                 self.px[x, y] = color
             else:
                 self.px[x, y] = _over(color, self.px[x, y])
 
+    def set(self, x: int, y: int, color: RGBA) -> None:
+        """Paints one *logical* pixel: a scale x scale block of device ones."""
+        if self.s == 1:
+            self.setdev(int(x), int(y), color)
+            return
+        bx, by = int(x) * self.s, int(y) * self.s
+        for dy in range(self.s):
+            for dx in range(self.s):
+                self.setdev(bx + dx, by + dy, color)
+
     def get(self, x: int, y: int) -> RGBA:
+        """Samples a logical pixel, at the origin of its block."""
+        return self.getdev(int(x) * self.s, int(y) * self.s)
+
+    def getdev(self, x: int, y: int) -> RGBA:
         if 0 <= x < self.w and 0 <= y < self.h:
             return self.px[x, y]
         return TRANSPARENT
@@ -124,11 +153,35 @@ class Canvas:
     def filled(self, x: int, y: int) -> bool:
         return self.get(int(x), int(y))[3] > 0
 
+    def blend(self, x: int, y: int, color: RGBA, amount: float) -> None:
+        """Mixes a colour into a logical pixel that is already painted.
+
+        Painters that shade what they just drew - fold lines, eye sockets, a
+        cut-out - used to reach into the buffer directly. That works only when
+        one logical pixel is one device pixel; at any other scale it writes a
+        stray mark in the corner of the frame. This is the supported way.
+        """
+        cur = self.get(x, y)
+        if cur[3]:
+            self.set(x, y, mix(cur, color, amount))
+
+    def erase(self, x: int, y: int) -> None:
+        """Clears a logical pixel outright, for cut-outs and masks."""
+        if self.s == 1:
+            self.px[int(x), int(y)] = TRANSPARENT
+            return
+        bx, by = int(x) * self.s, int(y) * self.s
+        for dy in range(self.s):
+            for dx in range(self.s):
+                if 0 <= bx + dx < self.w and 0 <= by + dy < self.h:
+                    self.px[bx + dx, by + dy] = TRANSPARENT
+
     # -- primitives --------------------------------------------------------
-    def rect(self, x: int, y: int, w: int, h: int, color: RGBA) -> None:
-        for yy in range(int(y), int(y + h)):
-            for xx in range(int(x), int(x + w)):
-                self.set(xx, yy, color)
+    def rect(self, x: float, y: float, w: float, h: float, color: RGBA) -> None:
+        s = self.s
+        for yy in range(round(y * s), round((y + h) * s)):
+            for xx in range(round(x * s), round((x + w) * s)):
+                self.setdev(xx, yy, color)
 
     def hline(self, x: int, y: int, w: int, color: RGBA) -> None:
         self.rect(x, y, w, 1, color)
@@ -136,45 +189,51 @@ class Canvas:
     def vline(self, x: int, y: int, h: int, color: RGBA) -> None:
         self.rect(x, y, 1, h, color)
 
-    def line(self, x0: float, y0: float, x1: float, y1: float, color: RGBA, weight: int = 1) -> None:
-        steps = max(abs(x1 - x0), abs(y1 - y0))
-        steps = max(1, int(math.ceil(steps)))
+    def line(self, x0: float, y0: float, x1: float, y1: float, color: RGBA, weight: float = 1) -> None:
+        s = self.s
+        steps = max(1, int(math.ceil(max(abs(x1 - x0), abs(y1 - y0)) * s)))
+        r = weight * s / 2
         for i in range(steps + 1):
             t = i / steps
-            x = round(x0 + (x1 - x0) * t)
-            y = round(y0 + (y1 - y0) * t)
-            if weight <= 1:
-                self.set(x, y, color)
+            x = (x0 + (x1 - x0) * t) * s
+            y = (y0 + (y1 - y0) * t) * s
+            if weight <= 1 and s == 1:
+                self.setdev(round(x), round(y), color)
             else:
-                r = weight // 2
-                self.rect(x - r, y - r, weight, weight, color)
+                for dy in range(int(math.floor(y - r)), int(math.ceil(y + r)) + 1):
+                    for dx in range(int(math.floor(x - r)), int(math.ceil(x + r)) + 1):
+                        self.setdev(dx, dy, color)
 
     def ellipse(self, cx: float, cy: float, rx: float, ry: float, color: RGBA) -> None:
         if rx <= 0 or ry <= 0:
             return
-        for yy in range(int(math.floor(cy - ry)), int(math.ceil(cy + ry)) + 1):
-            for xx in range(int(math.floor(cx - rx)), int(math.ceil(cx + rx)) + 1):
-                dx = (xx - cx) / rx
-                dy = (yy - cy) / ry
+        s = self.s
+        for yy in range(int(math.floor((cy - ry) * s)), int(math.ceil((cy + ry) * s)) + 1):
+            for xx in range(int(math.floor((cx - rx) * s)), int(math.ceil((cx + rx) * s)) + 1):
+                dx = ((xx + 0.5) / s - cx) / rx
+                dy = ((yy + 0.5) / s - cy) / ry
                 if dx * dx + dy * dy <= 1.0:
-                    self.set(xx, yy, color)
+                    self.setdev(xx, yy, color)
 
     def ring(self, cx: float, cy: float, rx: float, ry: float, color: RGBA, thickness: float = 1.0) -> None:
-        for yy in range(int(math.floor(cy - ry)), int(math.ceil(cy + ry)) + 1):
-            for xx in range(int(math.floor(cx - rx)), int(math.ceil(cx + rx)) + 1):
-                dx = (xx - cx) / rx
-                dy = (yy - cy) / ry
+        s = self.s
+        inner = max(0.0, 1.0 - thickness / max(rx, ry)) ** 2
+        for yy in range(int(math.floor((cy - ry) * s)), int(math.ceil((cy + ry) * s)) + 1):
+            for xx in range(int(math.floor((cx - rx) * s)), int(math.ceil((cx + rx) * s)) + 1):
+                dx = ((xx + 0.5) / s - cx) / rx
+                dy = ((yy + 0.5) / s - cy) / ry
                 d = dx * dx + dy * dy
-                inner = max(0.0, 1.0 - thickness / max(rx, ry)) ** 2
                 if inner <= d <= 1.0:
-                    self.set(xx, yy, color)
+                    self.setdev(xx, yy, color)
 
     def poly(self, points: Sequence[tuple[float, float]], color: RGBA) -> None:
         """Scanline fill of an arbitrary polygon."""
         if len(points) < 3:
             return
+        s = self.s
         ys = [p[1] for p in points]
-        for y in range(int(math.floor(min(ys))), int(math.ceil(max(ys))) + 1):
+        for dev_y in range(int(math.floor(min(ys) * s)), int(math.ceil(max(ys) * s)) + 1):
+            y = (dev_y + 0.5) / s
             xs: list[float] = []
             for i in range(len(points)):
                 x0, y0 = points[i]
@@ -182,20 +241,23 @@ class Canvas:
                 if y0 == y1:
                     continue
                 lo, hi = (y0, y1) if y0 < y1 else (y1, y0)
-                if lo <= y + 0.5 < hi:
-                    t = (y + 0.5 - y0) / (y1 - y0)
+                if lo <= y < hi:
+                    t = (y - y0) / (y1 - y0)
                     xs.append(x0 + (x1 - x0) * t)
             xs.sort()
             for i in range(0, len(xs) - 1, 2):
-                for x in range(int(math.floor(xs[i] + 0.5)), int(math.floor(xs[i + 1] + 0.5)) + 1):
-                    self.set(x, y, color)
+                for dev_x in range(round(xs[i] * s), round(xs[i + 1] * s) + 1):
+                    self.setdev(dev_x, dev_y, color)
 
     # -- shading -----------------------------------------------------------
-    def shade_column(self, x: int, y: int, h: int, mat: Ramp, t0: float, t1: float) -> None:
+    def shade_column(self, x: float, y: float, h: float, mat: Ramp, t0: float, t1: float) -> None:
         """Vertical gradient strip through a material ramp."""
-        for i in range(int(h)):
-            t = t0 + (t1 - t0) * (i / max(1, h - 1))
-            self.set(x, int(y) + i, mat.at(t))
+        s = self.s
+        rows = max(1, round(h * s))
+        for i in range(rows):
+            t = t0 + (t1 - t0) * (i / max(1, rows - 1))
+            for dx in range(s):
+                self.setdev(round(x * s) + dx, round(y * s) + i, mat.at(t))
 
     def shade_body(self, mat: Ramp, light=(-0.55, -0.75), strength: float = 1.0) -> None:
         """Re-light every opaque pixel using a cheap directional normal.
@@ -233,7 +295,7 @@ class Canvas:
                 if self.px[x, y][3] == 0:
                     continue
                 edge = any(
-                    self.get(x + dx, y + dy)[3] == 0
+                    self.getdev(x + dx, y + dy)[3] == 0
                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
                 )
                 if edge:
@@ -276,7 +338,7 @@ class Canvas:
                 for x in range(self.w):
                     if self.px[x, y][3] > 0:
                         continue
-                    if any(self.get(x + dx, y + dy)[3] > 0 for dx, dy in offsets):
+                    if any(self.getdev(x + dx, y + dy)[3] > 0 for dx, dy in offsets):
                         targets.add((x, y))
             for x, y in targets:
                 self.px[x, y] = color
@@ -288,7 +350,7 @@ class Canvas:
                 cur = self.px[x, y]
                 if cur[3] == 0:
                     continue
-                if self.get(x + 1, y)[3] == 0 or self.get(x, y + 1)[3] == 0:
+                if self.getdev(x + 1, y)[3] == 0 or self.getdev(x, y + 1)[3] == 0:
                     self.px[x, y] = mix(cur, color, amount)
 
     def rim_light(self, color: RGBA, amount: float = 0.5) -> None:
@@ -298,7 +360,7 @@ class Canvas:
                 cur = self.px[x, y]
                 if cur[3] == 0:
                     continue
-                if self.get(x - 1, y)[3] == 0 or self.get(x, y - 1)[3] == 0:
+                if self.getdev(x - 1, y)[3] == 0 or self.getdev(x, y - 1)[3] == 0:
                     self.px[x, y] = mix(cur, color, amount)
 
     # -- composition -------------------------------------------------------
@@ -318,7 +380,7 @@ class Canvas:
 
     def glow(self, color: RGBA, radius: int = 3, strength: float = 0.55) -> None:
         """Additive bloom behind the sprite, used for elemental enemies."""
-        mask = self.img.split()[3].filter(ImageFilter.GaussianBlur(radius))
+        mask = self.img.split()[3].filter(ImageFilter.GaussianBlur(radius * self.s))
         layer = Image.new("RGBA", self.img.size, color[:3] + (0,))
         layer.putalpha(mask.point(lambda v: int(v * strength)))
         merged = Image.alpha_composite(layer, self.img)
@@ -337,8 +399,9 @@ class Canvas:
         img.save(path)
 
     def trim_to(self, width: int, height: int) -> "Canvas":
-        out = Canvas(width, height)
-        out.blit(self, (width - self.w) // 2, (height - self.h) // 2)
+        """Re-frames into a different logical size, keeping the device scale."""
+        out = Canvas(width, height, self.s)
+        out.blit(self, (out.w - self.w) // 2, (out.h - self.h) // 2)
         return out
 
 
@@ -473,7 +536,7 @@ def _crowding(c: "Canvas", x: int, y: int) -> float:
     filled = 0
     for yy in range(y - 2, y + 3):
         for xx in range(x - 2, x + 3):
-            if c.get(xx, yy)[3]:
+            if c.getdev(xx, yy)[3]:
                 filled += 1
     return filled / 25.0
 
@@ -537,10 +600,11 @@ def texture(c: "Canvas", kind: str, mat: Ramp, seed: int = 0, density: float = 1
 
 def contact_shadow(c: "Canvas", cx: float, cy: float, rx: float, ry: float) -> None:
     """A soft elliptical shadow with a dithered edge, drawn under a sprite."""
-    for yy in range(int(cy - ry) - 1, int(cy + ry) + 2):
-        for xx in range(int(cx - rx) - 1, int(cx + rx) + 2):
-            dx = (xx - cx) / max(0.001, rx)
-            dy = (yy - cy) / max(0.001, ry)
+    s = c.s
+    for yy in range(int((cy - ry) * s) - 1, int((cy + ry) * s) + 2):
+        for xx in range(int((cx - rx) * s) - 1, int((cx + rx) * s) + 2):
+            dx = ((xx + 0.5) / s - cx) / max(0.001, rx)
+            dy = ((yy + 0.5) / s - cy) / max(0.001, ry)
             d = dx * dx + dy * dy
             if d > 1.0:
                 continue
@@ -548,7 +612,7 @@ def contact_shadow(c: "Canvas", cx: float, cy: float, rx: float, ry: float) -> N
             alpha = 150 * core
             if core < 0.45 and bayer(xx, yy) > core / 0.45:
                 continue
-            c.set(xx, yy, (8, 6, 16, int(alpha)))
+            c.setdev(xx, yy, (8, 6, 16, int(alpha)))
 
 
 # --------------------------------------------------------------------------
@@ -594,9 +658,18 @@ AMBIENT = 0.14
 #: highlight is a lighter version of it, not white.
 SPAN = (0.30, 0.82)
 
-#: Ink line thickness, in pixels at a 96px character. Two reads as a drawn
-#: line at the size these sprites are shown; one reads as an artefact.
+#: Ink line thickness, in *logical* units. Two reads as a drawn line at the
+#: size these sprites are shown; one reads as an artefact.
 INK_WEIGHT = 2
+
+#: How many device pixels one logical unit of character art is worth.
+#:
+#: The line around a silhouette is the whole style, and at one device pixel per
+#: unit that line is a staircase - which is what "the drawings look cheap"
+#: means in practice. At two it is resolved finely enough to read as drawn.
+#: Only characters and icons pay for it; the scenery is flat colour, where the
+#: extra pixels would buy nothing but file size.
+ART_SCALE = 2
 
 
 def _n3(v):
@@ -650,15 +723,16 @@ class Shaded:
     def sphere(self, cx: float, cy: float, rx: float, ry: float, mat: Ramp,
                bias: float = 0.0, squash: float = 1.0) -> None:
         """A lit ellipsoid. `squash` flattens the implied depth for discs."""
-        for yy in range(int(math.floor(cy - ry)), int(math.ceil(cy + ry)) + 1):
-            for xx in range(int(math.floor(cx - rx)), int(math.ceil(cx + rx)) + 1):
-                nx = (xx + 0.5 - cx) / rx
-                ny = (yy + 0.5 - cy) / ry
+        s = self.c.s
+        for yy in range(int(math.floor((cy - ry) * s)), int(math.ceil((cy + ry) * s)) + 1):
+            for xx in range(int(math.floor((cx - rx) * s)), int(math.ceil((cx + rx) * s)) + 1):
+                nx = ((xx + 0.5) / s - cx) / rx
+                ny = ((yy + 0.5) / s - cy) / ry
                 r2 = nx * nx + ny * ny
                 if r2 > 1.0:
                     continue
                 nz = math.sqrt(max(0.0, 1.0 - r2)) * squash
-                self.c.set(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
 
     def capsule(self, x0: float, y0: float, x1: float, y1: float,
                 w0: float, w1: float, mat: Ramp, bias: float = 0.0) -> None:
@@ -671,25 +745,28 @@ class Shaded:
         ux, uy = dx / length, dy / length
         px, py = -uy, ux                      # unit perpendicular in screen space
 
-        steps = int(length * 3) + 1
+        # Marched in device pixels: at scale two a limb is twice as long in
+        # real pixels and needs twice as many samples, or it comes out striped.
+        sc = self.c.s
+        steps = int(length * 3 * sc) + 1
         for i in range(steps + 1):
             t = i / steps
             cx = x0 + dx * t
             cy = y0 + dy * t
             r = (w0 + (w1 - w0) * t) / 2
-            if r < 0.4:
+            if r < 0.4 / sc:
                 continue
-            span = int(math.ceil(r)) + 1
+            span = int(math.ceil(r * sc)) + 1
             for k in range(-span, span + 1):
-                u = k / r                     # -1..1 across the cylinder
+                u = k / (r * sc)              # -1..1 across the cylinder
                 if abs(u) > 1.0:
                     continue
                 nz = math.sqrt(max(0.0, 1.0 - u * u))
                 nx = px * u
                 ny = py * u
-                xx = int(round(cx + px * k))
-                yy = int(round(cy + py * k))
-                self.c.set(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+                xx = int(round(cx * sc + px * k))
+                yy = int(round(cy * sc + py * k))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
 
     def slab(self, points, mat: Ramp, normal=(0.0, 0.0, 1.0), bias: float = 0.0,
              edge_light: bool = True) -> None:
@@ -697,8 +774,9 @@ class Shaded:
         nx, ny, nz = _n3(normal)
         lam = self._lambert(nx, ny, nz)
 
-        mask = Canvas(self.c.w, self.c.h)
+        mask = Canvas(self.c.lw, self.c.lh, self.c.s)
         mask.poly(points, (255, 255, 255, 255))
+        edge = self.c.s                       # the facet border, in device pixels
         for yy in range(self.c.h):
             for xx in range(self.c.w):
                 if not mask.px[xx, yy][3]:
@@ -707,31 +785,32 @@ class Shaded:
                 if edge_light:
                     # brighten the upper-left border of the facet so adjacent
                     # plates read as separate pieces rather than one mass
-                    if not mask.get(xx - 1, yy)[3] or not mask.get(xx, yy - 1)[3]:
+                    if not mask.getdev(xx - edge, yy)[3] or not mask.getdev(xx, yy - edge)[3]:
                         b += 0.16
-                    elif not mask.get(xx + 1, yy)[3] or not mask.get(xx, yy + 1)[3]:
+                    elif not mask.getdev(xx + edge, yy)[3] or not mask.getdev(xx, yy + edge)[3]:
                         b -= 0.14
-                self.c.set(xx, yy, self._tone(mat, lam, xx, yy, b, dither=False))
+                self.c.setdev(xx, yy, self._tone(mat, lam, xx, yy, b, dither=False))
 
     def cone(self, cx: float, cy: float, w: float, h: float, mat: Ramp,
              direction: float = -1.0, bias: float = 0.0) -> None:
         """A lit cone - horns, spikes, helm crests. `direction` -1 points up."""
-        steps = int(abs(h) * 3) + 1
+        sc = self.c.s
+        steps = int(abs(h) * 3 * sc) + 1
         for i in range(steps + 1):
             t = i / steps
             r = (w / 2) * (1.0 - t)
-            if r < 0.4:
+            if r < 0.4 / sc:
                 continue
             y = cy + direction * h * t
-            span = int(math.ceil(r)) + 1
+            span = int(math.ceil(r * sc)) + 1
             for k in range(-span, span + 1):
-                u = k / r
+                u = k / (r * sc)
                 if abs(u) > 1.0:
                     continue
                 nz = math.sqrt(max(0.0, 1.0 - u * u))
-                xx = int(round(cx + k))
-                yy = int(round(y))
-                self.c.set(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias))
+                xx = int(round(cx * sc + k))
+                yy = int(round(y * sc))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias))
 
     def blade(self, x0: float, y0: float, x1: float, y1: float, width: float,
               mat: Ramp, taper: float = 0.35) -> None:
@@ -741,17 +820,18 @@ class Shaded:
         ux, uy = dx / length, dy / length
         px, py = -uy, ux
 
-        steps = int(length * 3) + 1
+        sc = self.c.s
+        steps = int(length * 3 * sc) + 1
         for i in range(steps + 1):
             t = i / steps
             cx = x0 + dx * t
             cy = y0 + dy * t
             r = (width / 2) * (1.0 - taper * t)
-            if r < 0.4:
+            if r < 0.4 / sc:
                 continue
-            span = int(math.ceil(r)) + 1
+            span = int(math.ceil(r * sc)) + 1
             for k in range(-span, span + 1):
-                u = k / r
+                u = k / (r * sc)
                 if abs(u) > 1.0:
                     continue
                 # two facets: the sign of u picks which way the bevel faces
@@ -759,9 +839,9 @@ class Shaded:
                 nz = math.sqrt(max(0.0, 1.0 - face * face))
                 lam = self._lambert(px * face, py * face, nz)
                 bias = 0.30 if abs(u) < 0.28 else 0.0     # central fuller
-                xx = int(round(cx + px * k))
-                yy = int(round(cy + py * k))
-                self.c.set(xx, yy, self._tone(mat, lam, xx, yy, bias))
+                xx = int(round(cx * sc + px * k))
+                yy = int(round(cy * sc + py * k))
+                self.c.setdev(xx, yy, self._tone(mat, lam, xx, yy, bias))
 
 
 def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
@@ -780,7 +860,7 @@ def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
                     continue
                 if dst.px[x, y][3] == 0:
                     continue
-                if any(src.get(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                if any(src.getdev(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                     border.append((x, y))
         for x, y in border:
             # Nearly solid: in a flat cartoon style the line where one form
@@ -802,7 +882,11 @@ def transform(c: "Canvas", tilt: float = 0.0, squash: float = 1.0,
     pixels is both simpler and avoids each limb rounding to the grid twice.
     """
     img = c.img
-    px, py = pivot if pivot else (c.w / 2, c.h - 8)
+    # The pivot and the offsets arrive in logical units; the image is device.
+    sc = c.s
+    px, py = pivot if pivot else (c.lw / 2, c.lh - 8)
+    px, py = px * sc, py * sc
+    dx, dy = dx * sc, dy * sc
 
     if abs(tilt) > 1e-4 or abs(squash - 1.0) > 1e-4:
         cos_t, sin_t = math.cos(tilt), math.sin(tilt)
@@ -817,7 +901,7 @@ def transform(c: "Canvas", tilt: float = 0.0, squash: float = 1.0,
     if abs(dx) > 1e-4 or abs(dy) > 1e-4:
         img = img.transform(img.size, Image.AFFINE, (1, 0, -dx, 0, 1, -dy), Image.NEAREST)
 
-    out = Canvas(c.w, c.h)
+    out = Canvas(c.lw, c.lh, sc)
     out.img = img
     out.px = out.img.load()
 

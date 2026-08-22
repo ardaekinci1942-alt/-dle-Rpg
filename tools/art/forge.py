@@ -15,7 +15,7 @@ from typing import Callable
 
 from palette import mat
 from pixel import (
-    BANDS, INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift,
+    ART_SCALE, BANDS, INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift,
     stamp, texture, contact_shadow, transform,
 )
 
@@ -167,11 +167,11 @@ class Forge:
     """Builds one creature, part by part, back to front."""
 
     def __init__(self, bands: int = BANDS) -> None:
-        self.canvas = Canvas(SIZE, SIZE)
+        self.canvas = Canvas(SIZE, SIZE, ART_SCALE)
         self.bands = bands
 
     def part(self) -> tuple[Canvas, Shaded]:
-        c = Canvas(SIZE, SIZE)
+        c = Canvas(SIZE, SIZE, ART_SCALE)
         return c, Shaded(c, bands=self.bands)
 
     def add(self, c: Canvas, seam: bool = True) -> None:
@@ -179,7 +179,7 @@ class Forge:
 
     def finish(self, glow: RGBA | None = None, shadow: float = 1.0,
                pose: Pose = REST) -> Canvas:
-        self.canvas.outline(OUTLINE, weight=INK_WEIGHT)
+        self.canvas.outline(OUTLINE, weight=INK_WEIGHT * ART_SCALE)
 
         # Whole-body transforms land here, after the figure is assembled but
         # before the shadow, so the shadow stays on the ground while the
@@ -188,7 +188,7 @@ class Forge:
                          dx=pose.lean, dy=pose.bob, pivot=(MID_X, BASE_Y),
                          flash=pose.flash, alpha=pose.alpha)
 
-        out = Canvas(SIZE, SIZE)
+        out = Canvas(SIZE, SIZE, ART_SCALE)
         if shadow > 0:
             spread = shadow * (1.0 - 0.35 * min(1.0, abs(pose.tilt)))
             contact_shadow(out, MID_X + pose.lean * 0.4, BASE_Y + 3,
@@ -319,10 +319,8 @@ def _cloth_folds(c: Canvas, x: int, y: int, w: int, h: int, m: Ramp, count: int 
     for i in range(count):
         fx = x + int(w * (i + 1) / (count + 1))
         for yy in range(y, y + h):
-            if c.get(fx, yy)[3]:
-                c.px[fx, yy] = mix(c.px[fx, yy], m.deep, 0.42)
-            if c.get(fx + 1, yy)[3]:
-                c.px[fx + 1, yy] = mix(c.px[fx + 1, yy], m.light, 0.28)
+            c.blend(fx, yy, m.deep, 0.42)
+            c.blend(fx + 1, yy, m.light, 0.28)
 
 
 # --------------------------------------------------------------------------
@@ -630,7 +628,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
         for xx in range(MID_X + 1, MID_X + 11):
             for yy in range(head_cy - 2, head_cy + 1):
                 if c.get(xx, yy)[3]:
-                    c.px[xx, yy] = hex_to_rgba("#0b0716")
+                    c.set(xx, yy, hex_to_rgba("#0b0716"))
         f.add(c)
 
         c, s = f.part()
@@ -680,7 +678,7 @@ def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold",
     posed = transform(blade, dx=pose.lean, dy=pose.bob, tilt=pose.tilt,
                       squash=pose.squash, pivot=(MID_X, BASE_Y),
                       flash=pose.flash, alpha=pose.alpha)
-    out = Canvas(SIZE, SIZE)
+    out = Canvas(SIZE, SIZE, ART_SCALE)
     out.blit(posed)
     return out
 
@@ -779,7 +777,7 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
             for xx in range(int(MID_X - 1), int(MID_X + 12 * k)):
                 if c.get(xx, yy)[3] and (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + \
                         (yy - head_cy - 1) ** 2 / (6 * k) ** 2 < 1:
-                    c.px[xx, yy] = hex_to_rgba("#0c0818")
+                    c.set(xx, yy, hex_to_rgba("#0c0818"))
         f.add(c)
         c, _ = f.part()
         _eyes(c, MID_X + 4, head_cy + 1, 3.4 * k, hex_to_rgba(spec.eye), spec.eyes)
@@ -963,7 +961,7 @@ def paint_blob(spec: Spec, pose: Pose = REST) -> Canvas:
         s.sphere(x, BASE_Y - 3, 6 * k, 3.4 * k, goo, squash=0.5)
     for y in range(BASE_Y - 1, SIZE):
         for x in range(SIZE):
-            c.px[x, y] = (0, 0, 0, 0)
+            c.erase(x, y)
     f.add(c)
 
     # a bright specular cap and an inner nucleus sell the translucency
@@ -1113,7 +1111,7 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
             for xx in range(int(MID_X - 1), int(MID_X + 12 * k)):
                 if c.get(xx, yy)[3] and (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + \
                         (yy - head_cy - 1) ** 2 / (6 * k) ** 2 < 1:
-                    c.px[xx, yy] = hex_to_rgba("#0c0818")
+                    c.set(xx, yy, hex_to_rgba("#0c0818"))
         f.add(c)
         c, _ = f.part()
         _eyes(c, MID_X + 4, head_cy + 1, 3.4 * k, hex_to_rgba(spec.eye), spec.eyes)
@@ -1376,10 +1374,12 @@ def render_strip(spec: Spec) -> Canvas:
     One file per creature rather than 22 keeps the asset count - and the
     single-file bundle's data-URI table - manageable.
     """
-    strip = Canvas(SIZE * FRAME_COUNT, SIZE)
+    strip = Canvas(SIZE * FRAME_COUNT, SIZE, ART_SCALE)
     index = 0
     for clip in CLIPS:
         for frame in range(clip.frames):
-            strip.blit(render(spec, pose_for(clip.name, frame, clip.frames)), index * SIZE, 0)
+            # `blit` composites device pixels, so the frame offset is device too.
+            strip.blit(render(spec, pose_for(clip.name, frame, clip.frames)),
+                       index * SIZE * ART_SCALE, 0)
             index += 1
     return strip

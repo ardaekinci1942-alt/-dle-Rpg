@@ -43,6 +43,12 @@ export class TownScreen {
     game.emitter.on('changed', () => this.update());
   }
 
+  /** Opens straight onto one panel, for a shortcut from elsewhere. */
+  showPanel(panel: Panel): void {
+    this.panel = panel;
+    this.update();
+  }
+
   onShow(): void {
     this.update();
     this.timer = window.setInterval(() => this.updateClock(), 1000);

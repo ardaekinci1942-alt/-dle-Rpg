@@ -19,10 +19,16 @@ import { ZONES, zoneArt, zoneById } from '../data/zones';
 import { TALENT_BY_ID } from '../data/skills';
 import { itemName } from '../game/naming';
 import { tKey } from '../i18n';
-import { Animator, FRAME_SIZE, frameRect } from './anim';
+import { Animator, FRAME_UNITS, frameRect } from './anim';
 import { getImage, sprite, zoneBand } from './assets';
 
-const SPRITE = FRAME_SIZE;
+/**
+ * How large a creature is drawn on the stage, in logical pixels.
+ *
+ * Not the source frame size: the art is supersampled, and drawing it at its
+ * pixel size would make every character twice as big as the stage expects.
+ */
+const SPRITE = FRAME_UNITS;
 /**
  * Target logical width, used to choose an integer pixel scale.
  *
@@ -416,6 +422,13 @@ export class BattleStage {
     const def = TALENT_BY_ID[event.id];
     const effect = def?.effect;
 
+    // The ability's own name, over the hero, every time one fires. Without it
+    // an auto-battler is a light show: things happen and the player never
+    // learns which button caused which.
+    if (def) {
+      this.reward(heroX, groundY - 104, tKey(def.label).toUpperCase(), '#ffe9a8', 1.15);
+    }
+
     if (event.heal > 0) {
       this.number(heroX, groundY - 72, `+${event.heal.toLocaleString()}`, '#5fd17a', 1.2);
       this.ring(heroX, groundY - 40, '#5fd17a', 30);
@@ -765,6 +778,10 @@ export class BattleStage {
     const x = Math.round(this.heroX - SPRITE / 2);
     const y = Math.round(this.groundY - SPRITE);
 
+    // Smoothing on for characters only: their source is larger than the box
+    // they land in, and nearest-neighbour would throw away exactly the detail
+    // the supersample was rendered for. The backdrops stay hard-edged.
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(body, sx, sy, sw, sh, x, y, SPRITE, SPRITE);
     if (weaponArt) {
       const weapon = getImage(sprite(`weapon_${weaponArt}`));
@@ -772,6 +789,7 @@ export class BattleStage {
       // index puts the blade in the hand without any runtime maths.
       if (weapon) ctx.drawImage(weapon, sx, sy, sw, sh, x, y, SPRITE, SPRITE);
     }
+    ctx.imageSmoothingEnabled = false;
   }
 
   private drawEnemy(slot: number, motion: number): void {
@@ -791,6 +809,7 @@ export class BattleStage {
     const [sx, sy, sw, sh] = frameRect(fx.anim.frame);
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
     // Back ranks sit slightly into the haze so the focused enemy reads first.
     ctx.globalAlpha = slot === 0 ? 1 : 0.92;
     // Enemies are authored facing right, same as the hero; mirror so the two
@@ -802,6 +821,7 @@ export class BattleStage {
 
     if (motion && fx.anim.clip === 'hurt') {
       ctx.save();
+      ctx.imageSmoothingEnabled = true;
       ctx.globalAlpha = (1 - fx.anim.progress) * 0.7;
       ctx.globalCompositeOperation = 'lighter';
       ctx.translate(x + w, y);

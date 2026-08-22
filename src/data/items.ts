@@ -366,6 +366,48 @@ export const SETS: SetDef[] = [
       { pieces: 6, stats: { damageReduction: 0.14, armorPct: 0.35, maxHpPct: 0.25 } },
     ],
   },
+
+  // -- the second shelf ---------------------------------------------------
+  // Four more, each pointed at a system rather than at an archetype. A set
+  // that makes your dungeons pay better is a different kind of goal from a
+  // set that makes your crits bigger, and having both is what stops the
+  // wardrobe being four flavours of the same decision.
+  {
+    id: 'emberclad', label: 'set.emberclad', build: 'arcana',
+    slots: ['helm', 'chest', 'gloves', 'boots', 'ring', 'amulet'],
+    tiers: [
+      { pieces: 2, stats: { fireDamage: 0, skillPower: 0.10 } },
+      { pieces: 4, stats: { fireDamage: 0, attackPct: 0.16, critDamage: 0.30 } },
+      { pieces: 6, stats: { skillPower: 0.35, attackPct: 0.30, critDamage: 0.60 } },
+    ],
+  },
+  {
+    id: 'houndmaster', label: 'set.houndmaster', build: 'fury',
+    slots: ['helm', 'chest', 'gloves', 'boots', 'ring', 'amulet'],
+    tiers: [
+      { pieces: 2, stats: { petPower: 0.18 } },
+      { pieces: 4, stats: { petPower: 0.35, attackSpeed: 0.10 } },
+      { pieces: 6, stats: { petPower: 0.80, attackSpeed: 0.18, doubleStrike: 0.10 } },
+    ],
+  },
+  {
+    id: 'gravedigger', label: 'set.gravedigger', build: 'bulwark',
+    slots: ['helm', 'chest', 'gloves', 'boots', 'ring', 'amulet'],
+    tiers: [
+      { pieces: 2, stats: { dungeonYield: 0.15, maxHpPct: 0.08 } },
+      { pieces: 4, stats: { dungeonYield: 0.30, bossDamage: 0.20 } },
+      { pieces: 6, stats: { dungeonYield: 0.65, bossDamage: 0.45, damageReduction: 0.10 } },
+    ],
+  },
+  {
+    id: 'goldenhand', label: 'set.goldenhand', build: 'precision',
+    slots: ['helm', 'chest', 'gloves', 'boots', 'ring', 'amulet'],
+    tiers: [
+      { pieces: 2, stats: { goldFind: 0.25, magicFind: 0.15 } },
+      { pieces: 4, stats: { goldFind: 0.55, magicFind: 0.35, xpGain: 0.20 } },
+      { pieces: 6, stats: { goldFind: 1.20, magicFind: 0.70, xpGain: 0.45 } },
+    ],
+  },
 ];
 
 export const SET_BY_ID: Record<string, SetDef> = Object.fromEntries(SETS.map((s) => [s.id, s]));

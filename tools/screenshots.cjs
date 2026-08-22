@@ -123,6 +123,8 @@ async function tap(page, locator) {
   const claim = page.locator('.modal-foot .btn.primary');
   if (await claim.count()) await claim.first().click();
   await page.waitForTimeout(2500);
+  await dismiss(page);
+  await page.locator('.home').evaluate((el) => { el.scrollTop = 0; });
   for (let i = 0; i < 5; i++) {
     await dismiss(page);
     await page.screenshot({ path: `${OUT}/20-geared-battle-${i}.png` });
@@ -144,6 +146,13 @@ async function tap(page, locator) {
   await page.screenshot({ path: `${OUT}/23-item-detail.png` });
   const closeDetail = page.locator('.modal-head .btn.ghost');
   if (await closeDetail.count()) await closeDetail.first().click();
+
+  // the panels stacked under the stage: gear, abilities, forge
+  await dismiss(page);
+  await page.locator('.home').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/25-home-panels.png` });
+  await page.locator('.home').evaluate((el) => { el.scrollTop = 0; });
 
   // -- the systems behind the talent and town tabs -------------------------
   for (const [tab, index, name] of [

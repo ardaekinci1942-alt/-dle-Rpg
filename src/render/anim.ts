@@ -36,7 +36,18 @@ export const CLIP_OFFSET: Record<ClipName, number> = (() => {
 })();
 
 export const FRAME_COUNT = CLIPS.reduce((sum, c) => sum + c.frames, 0);
-export const FRAME_SIZE = 96;
+/**
+ * One frame of a creature strip, in source pixels.
+ *
+ * The art pipeline supersamples characters, so a frame is 96 logical units
+ * rendered into this many pixels. The stage draws them back down to their
+ * logical size; the extra pixels are what stop the ink line reading as a
+ * staircase.
+ */
+export const FRAME_SIZE = 192;
+
+/** The size a frame occupies on the stage, in the renderer's logical pixels. */
+export const FRAME_UNITS = 96;
 
 const BY_NAME: Record<ClipName, ClipDef> = Object.fromEntries(
   CLIPS.map((c) => [c.name, c]),

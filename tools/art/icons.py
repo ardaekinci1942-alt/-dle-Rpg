@@ -13,7 +13,7 @@ from typing import Callable
 
 from palette import mat
 from pixel import (
-    INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift, texture,
+    ART_SCALE, INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift, texture,
 )
 
 ICON = 48
@@ -22,12 +22,12 @@ OUTLINE = hex_to_rgba("#0c0817", 250)
 
 
 def _new() -> tuple[Canvas, Shaded]:
-    c = Canvas(ICON, ICON)
+    c = Canvas(ICON, ICON, ART_SCALE)
     return c, Shaded(c)
 
 
 def _finish(c: Canvas, glow: RGBA | None = None) -> Canvas:
-    c.outline(OUTLINE, weight=INK_WEIGHT)
+    c.outline(OUTLINE, weight=INK_WEIGHT * ART_SCALE)
     if glow:
         c.glow(glow, radius=4, strength=0.42)
     return c
@@ -182,7 +182,7 @@ def icon_helm() -> Canvas:
     for xx in range(16, 34):
         for yy in range(20, 26):
             if c.get(xx, yy)[3]:
-                c.px[xx, yy] = hex_to_rgba("#0b0716")
+                c.set(xx, yy, hex_to_rgba("#0b0716"))
     for k in range(7):
         t = k / 6
         h = 11 * math.sin(math.pi * (0.15 + 0.75 * t))
