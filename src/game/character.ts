@@ -341,6 +341,8 @@ export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 
  * points to everyone, so including them makes every character in the game
  * read as a defensive build regardless of what they are actually wearing.
  */
+const BUILD_FLOOR = 1;
+
 export function dominantBuild(sourced: Stats, level: number): BuildTag | null {
   // Calibrated against the *normalised* scale below, not raw stat magnitudes:
   // a flat stat arrives divided by the power curve (single digits), while a
@@ -355,6 +357,12 @@ export function dominantBuild(sourced: Stats, level: number): BuildTag | null {
     // flat, already divided by the curve
     spellPower: 1.6, fireDamage: 1.8, coldDamage: 1.8, lightningDamage: 1.8,
     armor: 1.5, maxHp: 0.35, thorns: 1.2,
+    // The attributes are half the suffix pool and most of what the passive
+    // talents grant; leaving them out meant a character built entirely out of
+    // 'of the Bear' rolls and ranks in Might read as having no build at all.
+    // `attack` stays out on purpose - every archetype wants it, so counting it
+    // would make all four read as fury.
+    strength: 1.6, agility: 1.6, intellect: 1.6, vitality: 1.6,
   };
 
   // Flat stats ride the power curve while percentages do not, so at level 100
@@ -372,7 +380,11 @@ export function dominantBuild(sourced: Stats, level: number): BuildTag | null {
   const entries = Object.entries(tally) as [BuildTag, number][];
   entries.sort((a, b) => b[1] - a[1]);
   const [top, second] = entries;
-  if (!top || top[1] <= 0) return null;
+  // Enough evidence to be worth naming. The starting sword's crit implicit
+  // alone scores 0.02 and a first full kit scores about thirty, so a character
+  // who has chosen almost nothing yet is unlabelled rather than being told
+  // they are a precision build on the strength of one rolled percentage.
+  if (!top || top[1] < BUILD_FLOOR) return null;
   // Only claim an archetype when one lead is clear; otherwise the label would
   // flicker between two on every drop.
   return second && top[1] < second[1] * 1.25 ? null : top[0];

@@ -67,7 +67,10 @@ if (cssMatch) {
 // Inline the script, after the asset table so the loader sees it on first read.
 const jsMatch = html.match(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/);
 if (!jsMatch) throw new Error('no module script found in dist/index.html');
-const js = await readFile(join(DIST, jsMatch[1].replace(/^\.?\//, '')), 'utf8');
+// The map file is not carried into a single-file build, so the comment
+// pointing at it would only ever resolve to a 404 in someone's devtools.
+const js = (await readFile(join(DIST, jsMatch[1].replace(/^\.?\//, '')), 'utf8'))
+  .replace(/\s*\/\/# sourceMappingURL=\S+\s*$/, '');
 
 const table = `<script>window.__AETHER_ASSETS__=${JSON.stringify(inline)};</script>`;
 html = html.replace(jsMatch[0], `${table}\n<script type="module">${js}</script>`);

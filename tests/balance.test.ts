@@ -218,6 +218,28 @@ describe('build identity', () => {
     }
   });
 
+  it('a character who has chosen nothing yet has no build', () => {
+    // The starting sword carries one tiny crit implicit. Reading that as a
+    // precision build tells a brand-new player something about themselves that
+    // they have not decided yet.
+    const fresh = createState('en');
+    expect(deriveStats(fresh).build).toBeNull();
+  });
+
+  it('talents alone are enough to name an archetype', () => {
+    // Half of what a player picks is spent in the talent tree, and most of it
+    // arrives as attributes. A build read only off gear misses those entirely.
+    const state = createState('en');
+    state.hero.level = 40;
+    state.hero.talents = { might: 20 };
+    expect(deriveStats(state).build).toBe('fury');
+
+    const caster = createState('en');
+    caster.hero.level = 40;
+    caster.hero.talents = { focus: 20 };
+    expect(deriveStats(caster).build).toBe('arcana');
+  });
+
   it('set bonuses only apply once enough pieces are worn', () => {
     const state = createState('en');
     state.hero.level = 40;
