@@ -7,6 +7,7 @@
  * screenshot instead of silently swallowing a whole panel.
  */
 
+import { setDurationLabels } from '../core/format';
 import type { Language } from '../game/state';
 import { type TranslationKey, en } from './en';
 import { tr } from './tr';
@@ -22,9 +23,16 @@ export const LANGUAGE_NAMES: Record<Language, string> = {
 
 let active: Language = 'tr';
 
+/** Unit letters for durations; the formatter is told rather than asked. */
+const DURATION_LABELS: Record<Language, { d: string; h: string; m: string; s: string }> = {
+  tr: { d: 'g', h: 's', m: 'd', s: 'sn' },
+  en: { d: 'd', h: 'h', m: 'm', s: 's' },
+};
+
 export function setLanguage(lang: Language): void {
   if (!DICTIONARIES[lang]) return;
   active = lang;
+  setDurationLabels(DURATION_LABELS[lang]);
   // The document language is not cosmetic here: CSS `text-transform:
   // uppercase` follows locale casing rules, so an English label uppercased
   // under lang="tr" renders "IN" as "İN". Keeping the attribute in step with

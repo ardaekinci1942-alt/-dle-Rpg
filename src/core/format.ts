@@ -33,7 +33,22 @@ export function pct(value: number, decimals = 1): string {
 }
 
 /** Duration as a coarse human string: 2g 4s, 13d 20sn, 5sn. */
-export function fmtDuration(ms: number, labels = { d: 'g', h: 's', m: 'd', s: 'sn' }): string {
+/**
+ * Unit letters for durations, in the language the game is showing.
+ *
+ * Set from `setLanguage` rather than read from the dictionary here: this
+ * module is the bottom of the dependency graph and importing translation into
+ * it would point an arrow back up.
+ */
+export interface DurationLabels { d: string; h: string; m: string; s: string }
+
+let durationLabels: DurationLabels = { d: 'g', h: 's', m: 'd', s: 'sn' };
+
+export function setDurationLabels(labels: DurationLabels): void {
+  durationLabels = labels;
+}
+
+export function fmtDuration(ms: number, labels: DurationLabels = durationLabels): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(total / 86400);
   const h = Math.floor((total % 86400) / 3600);
