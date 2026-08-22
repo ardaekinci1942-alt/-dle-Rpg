@@ -30,32 +30,36 @@ def rarity_ramp(name: str) -> Ramp:
 
 
 # -- materials ------------------------------------------------------------
+# Pitched bright and saturated on purpose. Flat cel tones with a heavy ink
+# line eat a lot of a colour's life - the line takes the edges and the shadow
+# tone takes the rest - so a muted hex that looked right under five-band
+# shading comes out grey here.
 MATERIALS: dict[str, str] = {
-    "steel": "#8f9bb3",
-    "iron": "#6d7484",
-    "bronze": "#b5763f",
-    "gold": "#e0ad3f",
-    "leather": "#8a5a34",
-    "cloth": "#4f5b8c",
-    "wood": "#6b4a2c",
-    "bone": "#ddd6c0",
-    "flesh": "#d99a72",
-    "flesh_pale": "#c8b8c9",
-    "flesh_green": "#7bab5c",
-    "flesh_grey": "#8d93a3",
-    "fur_brown": "#8b5f3a",
-    "fur_grey": "#767d8c",
-    "fur_white": "#dfe6f0",
-    "slime": "#57c98a",
-    "chitin": "#4a4258",
-    "stone": "#7b7a86",
-    "obsidian": "#332c46",
-    "ember": "#f2662f",
-    "frost": "#7fd4f0",
-    "void": "#7a4ad1",
-    "arcane": "#5ee0d0",
-    "blood": "#b2334a",
-    "shadow": "#3b3350",
+    "steel": "#a8b6d0",
+    "iron": "#7d8598",
+    "bronze": "#cf8442",
+    "gold": "#f5bd3e",
+    "leather": "#a4682f",
+    "cloth": "#5566a8",
+    "wood": "#8a5a2e",
+    "bone": "#efe8cf",
+    "flesh": "#f0a878",
+    "flesh_pale": "#e0cadd",
+    "flesh_green": "#8ac95f",
+    "flesh_grey": "#9aa3b8",
+    "fur_brown": "#a56b38",
+    "fur_grey": "#868ea0",
+    "fur_white": "#eef3fb",
+    "slime": "#4fdc95",
+    "chitin": "#584c74",
+    "stone": "#8e8d9c",
+    "obsidian": "#3d3358",
+    "ember": "#ff7433",
+    "frost": "#7fe2ff",
+    "void": "#8f52f0",
+    "arcane": "#4ff0d8",
+    "blood": "#d63a56",
+    "shadow": "#463c66",
 }
 
 
@@ -73,13 +77,17 @@ def mat(name: str) -> Ramp:
 
 # -- zone atmospheres -----------------------------------------------------
 # sky_top, sky_bottom, far hills, near ground, fog tint
+# Pitched bright: the whole game is flat cartoon art with a heavy ink line, and
+# a muted backdrop behind a saturated cast reads as fog rather than as a place.
+# Each zone still owns a hue - green meadow, sour thornwood, violet crypt - so
+# travelling somewhere new is visible before the name is read.
 ZONE_SKIES: dict[str, tuple[str, str, str, str, str]] = {
-    "meadows": ("#7fc4e8", "#cfeaf2", "#6ba85f", "#4f8a45", "#d8f0ff"),
-    "thornwood": ("#2f4a3c", "#5c7a55", "#2c4436", "#22331f", "#9fd0a8"),
-    "crypt": ("#241f33", "#3d3550", "#2a2438", "#1a1626", "#8f7fc0"),
-    "wastes": ("#4a1e1c", "#a8442a", "#5c2820", "#3a1a16", "#ff9a5c"),
-    "frostpeak": ("#5f86b8", "#cfe6f5", "#8fa8c8", "#c8dcec", "#eaf6ff"),
-    "abyss": ("#07202e", "#0f4258", "#0a2c3c", "#061a24", "#3fd0e8"),
-    "spire": ("#2a1e46", "#5b3d86", "#3a2a5e", "#241a3c", "#b07ff0"),
-    "throne": ("#120a20", "#3a1450", "#20103a", "#0c0618", "#ff5ce0"),
+    "meadows": ("#49d6c2", "#a5f0e0", "#59c46a", "#7ad45c", "#d8fff4"),
+    "thornwood": ("#2f7a5c", "#6fc48a", "#2f7a4a", "#3f9450", "#a8f0be"),
+    "crypt": ("#3b3160", "#6a5c9c", "#453a70", "#332a55", "#a898e0"),
+    "wastes": ("#8a2f22", "#f0803c", "#a03c26", "#c25a30", "#ffb070"),
+    "frostpeak": ("#6fa8e0", "#dff0ff", "#9dc0e8", "#cfe6f8", "#f4fbff"),
+    "abyss": ("#0d3a52", "#1f7896", "#155068", "#0f3e52", "#5ae4f5"),
+    "spire": ("#4a2e78", "#8a5cc8", "#5c3f96", "#42306e", "#c89aff"),
+    "throne": ("#2a1244", "#6a2280", "#3d1c60", "#2a1244", "#ff7ae8"),
 }

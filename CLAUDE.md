@@ -19,6 +19,12 @@ without the owner asking:
   `tools/art/` — characters, all 40 enemies, item icons, zone backdrops, the
   emblem. Nothing is licensed or hand-drawn externally. New art means a new
   painter in that pipeline, not a new PNG committed by hand.
+- **Style**: bold flat cartoon. Three cel tones per material, no dithering, no
+  gradients, and a thick ink line around every silhouette — sprites, icons,
+  scenery and UI alike. The house style lives in the constants at the top of
+  `tools/art/pixel.py` and in the tokens at the top of `src/ui/styles.css`;
+  both sides read from one pen on purpose, and the UI is deliberately
+  single-theme because the stage it frames is a bright outdoor scene.
 
 ## Stack
 

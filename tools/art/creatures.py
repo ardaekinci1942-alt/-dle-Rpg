@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from palette import mat
-from pixel import Canvas, Ramp, RGBA, hex_to_rgba, mix, ramp, shift
+from pixel import INK_WEIGHT, Canvas, Ramp, RGBA, hex_to_rgba, mix, ramp, shift
 
 SIZE = 64
 BASE_Y = 57
@@ -697,7 +697,7 @@ def draw_weapon(c: Canvas, kind: str, hx: float, hy: float, metal_name: str = "s
 def render(spec: Spec) -> Canvas:
     """Draw a creature and finish it with an outline and contact shadow."""
     body = ARCHETYPES[spec.archetype](spec)
-    body.outline(hex_to_rgba("#140f22", 235))
+    body.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT)
 
     out = Canvas(SIZE, SIZE)
     if spec.archetype not in ("flyer", "elemental"):
@@ -850,7 +850,7 @@ def draw_hero(tier: HeroTier) -> Canvas:
         _eyes(eye, MID_X + 3, head_cy, 2, hex_to_rgba("#8fd4ff"), 2)
 
     out = L.flatten()
-    out.outline(hex_to_rgba("#140f22", 240))
+    out.outline(hex_to_rgba("#140f22", 240), weight=INK_WEIGHT)
     if tier.glow:
         out.glow(mat(tier.glow).base, radius=3, strength=0.35)
 
@@ -864,5 +864,5 @@ def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold")
     """Weapon rendered on its own layer, anchored to the hero's front hand."""
     c = Canvas(SIZE, SIZE)
     draw_weapon(c, kind, MID_X + 12.0, 34.0, metal_name, accent_name, 1.0)
-    c.outline(hex_to_rgba("#140f22", 235))
+    c.outline(hex_to_rgba("#140f22", 235), weight=INK_WEIGHT)
     return c

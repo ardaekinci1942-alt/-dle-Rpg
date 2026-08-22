@@ -904,13 +904,19 @@ export class BattleStage {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
     for (const n of this.numbers) {
       const t = n.age / n.life;
       const size = Math.round(lerp(9, 6, t) * n.scale);
       ctx.font = `bold ${size}px "Courier New", monospace`;
       ctx.globalAlpha = clamp(1 - t * t, 0, 1);
-      ctx.fillStyle = '#0d0a16';
-      ctx.fillText(n.text, Math.round(n.x) + 1, Math.round(n.y) + 1);
+      // An ink outline rather than an offset drop shadow: the stage runs from
+      // a night sky to bright snow, and a shadow that reads on one is
+      // invisible on the other. The outline is the same pen the sprites and
+      // the panels are drawn with.
+      ctx.strokeStyle = '#262b3a';
+      ctx.lineWidth = Math.max(2, size * 0.34);
+      ctx.strokeText(n.text, Math.round(n.x), Math.round(n.y));
       ctx.fillStyle = n.color;
       ctx.fillText(n.text, Math.round(n.x), Math.round(n.y));
     }

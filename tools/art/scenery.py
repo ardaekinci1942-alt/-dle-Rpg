@@ -11,11 +11,15 @@ import math
 import random
 
 from palette import ZONE_SKIES
-from pixel import Canvas, RGBA, hex_to_rgba, mix, ramp, shift
+from pixel import INK_WEIGHT, Canvas, RGBA, hex_to_rgba, mix, ramp, shift
 
 BAND_W = 320
 SKY_W, SKY_H = 320, 180
 FAR_H, MID_H, GROUND_H = 96, 72, 48
+
+#: Ink for the scenery. The same line the creatures and the icons carry, so a
+#: tree and a wolf standing next to it look like they were drawn by one hand.
+SCENE_INK = hex_to_rgba("#1d2334", 245)
 
 
 def _wave(x: float, width: int, harmonics: list[tuple[float, float, float]]) -> float:
@@ -81,7 +85,25 @@ def make_far(zone: str) -> Canvas:
         _ridge(c, FAR_H * 0.55, [(1, 16, 0.4), (2, 9, 1.9), (5, 4, 0.2)], col,
                hex_to_rgba("#eaf6ff") if zone == "frostpeak" else None)
     elif zone in ("meadows",):
-        _ridge(c, FAR_H * 0.66, [(1, 8, 0.9), (3, 4, 2.4), (7, 2, 0.5)], col)
+        # A wall of green with a treeline on its lip. The stage is three bands
+        # deep: this is the back one, and it has to be a mass rather than a
+        # thin ridge or the fight happens in front of an empty sky.
+        base = FAR_H * 0.42
+        crown = shift(m.base, 0.06)
+        trunks = Canvas(BAND_W, FAR_H)
+        for i in range(9):
+            x = i * (BAND_W / 9) + 9
+            top = base - (14 + (i * 11) % 16)
+            trunks.rect(x - 2, top + 5, 4, base - top, shift(col, -0.26))
+            trunks.ellipse(x, top, 12, 10, crown)
+            trunks.ellipse(x - 8, top + 6, 7, 6, crown)
+            trunks.ellipse(x + 8, top + 6, 7, 6, crown)
+        trunks.outline(SCENE_INK, weight=INK_WEIGHT)
+        c.blit(trunks)
+        _ridge(c, base, [(1, 5, 0.9), (3, 3, 2.4), (7, 1.5, 0.5)], col)
+        for x in range(BAND_W):
+            top = int(round(base + _wave(x, BAND_W, [(1, 5, 0.9), (3, 3, 2.4), (7, 1.5, 0.5)])))
+            c.rect(x, top, 1, INK_WEIGHT, SCENE_INK)
     elif zone in ("thornwood",):
         _ridge(c, FAR_H * 0.5, [(2, 7, 0.2), (5, 4, 1.2)], col)
         for i in range(16):                       # a treeline of conifer wedges
@@ -105,61 +127,92 @@ def make_far(zone: str) -> Canvas:
 
 
 def make_mid(zone: str) -> Canvas:
+    """The near band: a low ridge with props standing on it.
+
+    Props are drawn into their own layer and outlined in one pass before being
+    laid over the ridge. Outlining each one separately would be the same
+    picture; outlining them together is one traversal, and props that overlap
+    end up sharing a line the way a drawn cluster of bushes does.
+    """
     _, _, _, near_hex, _ = ZONE_SKIES[zone]
     c = Canvas(BAND_W, MID_H)
     m = ramp(near_hex)
-    col = shift(m.base, -0.05)
+    col = m.base
 
-    _ridge(c, MID_H * 0.42, [(2, 6, 1.4), (4, 3, 0.3), (9, 1.5, 2.0)], col)
+    harmonics = [(2, 6, 1.4), (4, 3, 0.3), (9, 1.5, 2.0)]
+    _ridge(c, MID_H * 0.42, harmonics, col)
 
     rng = random.Random((hash(zone) >> 3) & 0xFFFF)
     props = {
-        "meadows": "bush", "thornwood": "tree", "crypt": "grave", "wastes": "rock",
+        "meadows": "mushroom", "thornwood": "tree", "crypt": "grave", "wastes": "rock",
         "frostpeak": "rock", "abyss": "coral", "spire": "crystal", "throne": "crystal",
     }[zone]
-    detail = shift(col, -0.18)
-    for i in range(10):
-        x = i * (BAND_W / 10) + rng.randint(2, 24)
-        y = MID_H * 0.42 + _wave(x, BAND_W, [(2, 6, 1.4), (4, 3, 0.3), (9, 1.5, 2.0)])
-        if props == "bush":
-            for k in range(3):
-                c.ellipse(x + k * 4 - 4, y - 3, 5, 4, detail)
+
+    layer = Canvas(BAND_W, MID_H)
+    leaf = shift(m.base, 0.10)
+    trunk = ramp("#8a5a2e").base
+    cap = ramp("#7ff0dc").base
+    stalk = ramp("#f2f6ff").base
+    for i in range(7):
+        x = i * (BAND_W / 7) + rng.randint(2, 30)
+        y = MID_H * 0.42 + _wave(x, BAND_W, harmonics)
+        if props == "mushroom":
+            # The reference's signature prop: a fat pale stalk under a wide
+            # mint cap, in two sizes so a row of them is not a fence.
+            big = i % 3 == 0
+            w, hh = (15, 12) if big else (10, 8)
+            stem = hh + (12 if big else 7)
+            layer.rect(x - w * 0.24, y - stem, max(3, w * 0.48), stem, stalk)
+            layer.ellipse(x, y - stem + 1, w, hh, cap)
+            layer.rect(x - w, y - stem + 1, w * 2, hh + 1, cap)
         elif props == "tree":
-            c.rect(x - 1, y - 14, 3, 14, shift(detail, -0.2))
-            c.ellipse(x, y - 17, 8, 7, detail)
+            layer.rect(x - 2, y - 18, 4, 18, trunk)
+            layer.ellipse(x, y - 21, 11, 9, leaf)
+            layer.ellipse(x - 7, y - 17, 7, 6, leaf)
+            layer.ellipse(x + 7, y - 17, 7, 6, leaf)
         elif props == "grave":
-            c.rect(x - 3, y - 10, 7, 10, detail)
-            c.ellipse(x, y - 10, 3.5, 3, detail)
+            layer.rect(x - 4, y - 12, 9, 12, leaf)
+            layer.ellipse(x, y - 12, 4.5, 4, leaf)
         elif props == "rock":
-            c.ellipse(x, y - 3, 7, 5, detail)
-            c.ellipse(x + 5, y - 2, 4, 3, detail)
+            layer.ellipse(x, y - 4, 9, 6, leaf)
+            layer.ellipse(x + 6, y - 2, 5, 4, leaf)
         elif props == "coral":
             for k in range(3):
-                c.line(x, y, x + (k - 1) * 6, y - 12 - k * 2, detail, weight=2)
+                layer.line(x, y, x + (k - 1) * 7, y - 14 - k * 2, leaf, weight=3)
         elif props == "crystal":
-            h = 12 + (i * 5) % 12
-            c.poly([(x, y - h), (x + 4, y - h * 0.4), (x, y), (x - 4, y - h * 0.4)], detail)
+            hgt = 14 + (i * 5) % 12
+            layer.poly([(x, y - hgt), (x + 5, y - hgt * 0.4), (x, y), (x - 5, y - hgt * 0.4)], leaf)
+    layer.outline(SCENE_INK, weight=INK_WEIGHT)
+    c.blit(layer)
     return c
 
 
 def make_ground(zone: str) -> Canvas:
+    """The field the fight stands on: two flat greens under an ink horizon."""
     _, _, _, near_hex, _ = ZONE_SKIES[zone]
     c = Canvas(BAND_W, GROUND_H)
     m = ramp(near_hex)
 
-    for y in range(GROUND_H):
-        t = y / (GROUND_H - 1)
-        c.rect(0, y, BAND_W, 1, m.at(0.62 - t * 0.42))
-    c.rect(0, 0, BAND_W, 2, m.at(0.86))
+    # Two flat bands, not a gradient: a strip of lighter ground at the horizon
+    # and the field below it. The line between them is the horizon, and it is
+    # drawn in ink like everything else.
+    lip = int(GROUND_H * 0.22)
+    c.rect(0, 0, BAND_W, lip, m.at(0.68))
+    c.rect(0, lip, BAND_W, GROUND_H - lip, m.at(0.52))
+    c.rect(0, 0, BAND_W, INK_WEIGHT, SCENE_INK)
+    c.rect(0, lip, BAND_W, 1, shift(m.base, -0.18))
 
     rng = random.Random((hash(zone) >> 7) & 0xFFFF)
-    speck = m.at(0.30)
-    for _ in range(340):
-        x, y = rng.randrange(BAND_W), rng.randrange(2, GROUND_H)
-        c.rect(x, y, rng.choice((1, 1, 2)), 1, speck)
-    for _ in range(26):                            # scattered pebbles on the path
-        x, y = rng.randrange(BAND_W), rng.randrange(4, GROUND_H - 4)
-        c.ellipse(x, y, rng.randint(1, 3), 1.4, m.at(0.5))
+    # Sparse marks rather than noise: flat art earns its texture from a few
+    # deliberate shapes, and a field of specks just reads as dirt on the lens.
+    tuft = shift(m.base, -0.16)
+    for _ in range(34):
+        x, y = rng.randrange(BAND_W), rng.randrange(lip + 3, GROUND_H - 2)
+        c.line(x, y, x + rng.choice((-2, 2)), y - 3, tuft, weight=1)
+        c.line(x, y, x, y - 4, tuft, weight=1)
+    for _ in range(9):
+        x, y = rng.randrange(BAND_W), rng.randrange(lip + 4, GROUND_H - 4)
+        c.ellipse(x, y, rng.randint(2, 4), 2, shift(m.base, 0.12))
     return c
 
 
@@ -214,6 +267,6 @@ def make_emblem() -> Canvas:
     _gem_c.poly([(48, 38), (52, 46), (48, 50), (44, 46)], mix(arc.spec, (255, 255, 255, 255), 0.55))
     c.blit(_gem_c)
 
-    c.outline(hex_to_rgba("#120c1e", 240))
+    c.outline(hex_to_rgba("#120c1e", 240), weight=INK_WEIGHT)
     c.glow(arc.base, radius=5, strength=0.35)
     return c

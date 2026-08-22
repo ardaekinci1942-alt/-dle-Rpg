@@ -28,6 +28,7 @@ export class BattleScreen {
 
   private zoneName: HTMLElement;
   private zoneStage: HTMLElement;
+  private stageTrack: HTMLElement;
   private enemyPlate: HTMLElement;
   private heroPlate: HTMLElement;
   private killTrack: HTMLElement;
@@ -47,6 +48,7 @@ export class BattleScreen {
 
     this.zoneName = h('div', { class: 'zone-name' });
     this.zoneStage = h('div', { class: 'zone-stage' });
+    this.stageTrack = h('div', { class: 'stage-track' });
     this.enemyPlate = h('div', { class: 'enemy-plate' });
     this.heroPlate = h('div', { class: 'hero-plate' });
     this.killTrack = h('div', { class: 'kill-track' });
@@ -69,7 +71,11 @@ export class BattleScreen {
         this.canvas,
         h('div', { class: 'stage-overlay' },
           h('div', { class: 'zone-head' },
-            h('div', {}, this.zoneName, this.zoneStage, this.buffRow),
+            // The banner is centred over the stage rather than tucked into a
+            // corner: where you are and how far through it you are is the one
+            // thing an idle player checks on a glance from across the room.
+            h('div', { class: 'zone-banner' },
+              this.zoneName, this.zoneStage, this.stageTrack, this.buffRow),
             this.enemyPlate,
           ),
           h('div', { class: 'stage-foot' },
@@ -236,6 +242,11 @@ export class BattleScreen {
 
     this.zoneName.textContent = tKey(zone.label);
     this.zoneStage.textContent = t('battle.stageOf', { stage: state.progress.stage, total: zone.stages });
+    replace(this.stageTrack,
+      h('span', { class: 'knob' }),
+      h('span', { class: 'rail' },
+        h('i', { style: `width:${clamp(state.progress.stage / zone.stages, 0, 1) * 100}%` })),
+      h('span', { class: 'knob' }));
 
     // -- enemy plate ------------------------------------------------------
     const front = snap.enemies[0];

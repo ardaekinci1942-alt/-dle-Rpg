@@ -15,8 +15,8 @@ from typing import Callable
 
 from palette import mat
 from pixel import (
-    Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift, stamp, texture,
-    contact_shadow, transform,
+    BANDS, INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift,
+    stamp, texture, contact_shadow, transform,
 )
 
 SIZE = 96
@@ -166,7 +166,7 @@ def swing(pivot: tuple[float, float], point: tuple[float, float],
 class Forge:
     """Builds one creature, part by part, back to front."""
 
-    def __init__(self, bands: int = 6) -> None:
+    def __init__(self, bands: int = BANDS) -> None:
         self.canvas = Canvas(SIZE, SIZE)
         self.bands = bands
 
@@ -179,7 +179,7 @@ class Forge:
 
     def finish(self, glow: RGBA | None = None, shadow: float = 1.0,
                pose: Pose = REST) -> Canvas:
-        self.canvas.outline(OUTLINE)
+        self.canvas.outline(OUTLINE, weight=INK_WEIGHT)
 
         # Whole-body transforms land here, after the figure is assembled but
         # before the shadow, so the shadow stays on the ground while the
@@ -452,7 +452,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     naive limb layout produces, short enough that a 16px head still has room
     for a readable face.
     """
-    f = Forge(bands=6)
+    f = Forge()
     skin = mat("flesh")
     cloth = mat(tier.cloth)
     metal = mat(tier.metal)
@@ -668,7 +668,7 @@ def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold",
     arm's own swing, so the blade arcs with the strike instead of sliding
     alongside a moving hand.
     """
-    f = Forge(bands=6)
+    f = Forge()
     c, s = f.part()
     hand = hero_hand(pose)
     paint_weapon(c, s, kind, hand[0] + 1, hand[1] + 6, metal_name, accent_name, 1.0)

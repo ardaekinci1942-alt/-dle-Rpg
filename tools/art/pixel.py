@@ -260,20 +260,26 @@ class Canvas:
         b = field.get((x + dx, y + dy), 0.0)
         return b - a
 
-    def outline(self, color: RGBA, diagonal: bool = False) -> None:
-        """Wrap the silhouette in a 1px border drawn *outside* the shape."""
+    def outline(self, color: RGBA, diagonal: bool = False, weight: int = 1) -> None:
+        """Wrap the silhouette in a border drawn *outside* the shape.
+
+        Applied one ring at a time: the ring a pass draws is opaque, so the
+        next pass sees it as part of the shape and wraps around that. Growing
+        the offsets instead would round the corners off a thick line.
+        """
         offsets = [(1, 0), (-1, 0), (0, 1), (0, -1)]
         if diagonal:
             offsets += [(1, 1), (1, -1), (-1, 1), (-1, -1)]
-        targets: set[tuple[int, int]] = set()
-        for y in range(self.h):
-            for x in range(self.w):
-                if self.px[x, y][3] > 0:
-                    continue
-                if any(self.get(x + dx, y + dy)[3] > 0 for dx, dy in offsets):
-                    targets.add((x, y))
-        for x, y in targets:
-            self.px[x, y] = color
+        for _ in range(max(1, weight)):
+            targets: set[tuple[int, int]] = set()
+            for y in range(self.h):
+                for x in range(self.w):
+                    if self.px[x, y][3] > 0:
+                        continue
+                    if any(self.get(x + dx, y + dy)[3] > 0 for dx, dy in offsets):
+                        targets.add((x, y))
+            for x, y in targets:
+                self.px[x, y] = color
 
     def inner_shadow(self, color: RGBA, amount: float = 0.35) -> None:
         """Darken pixels that sit against the lower-right silhouette edge."""
@@ -561,6 +567,37 @@ LIGHT = (-0.48, -0.62, 0.62)   # key light: upper-left, slightly toward viewer
 TRANSITION_LO = 0.34
 TRANSITION_HI = 0.66
 
+# --------------------------------------------------------------------------
+# house style
+# --------------------------------------------------------------------------
+# The game is drawn as bold flat cartoon art: three cel tones per material, no
+# dithering, and a thick ink line around every silhouette. The numbers live
+# here rather than at each call site because the style is a property of the
+# game, not of any one painter - a creature, an icon and a tree have to come
+# out of the same pen or the screen reads as three games at once.
+
+#: Cel tones per material: shadow, base, highlight. A fourth would start to
+#: look like a gradient, which is the thing this style is not.
+BANDS = 3
+
+#: No interleaving between tones. Dither is what pixel art uses to fake more
+#: colours than it has; flat cartoon art wants the hard edge instead.
+DITHER = 0.0
+
+#: Low, so the shadow tone actually appears. With the bands above this puts
+#: the far edge in shadow, most of the form in its base colour, and a cap of
+#: highlight toward the light.
+AMBIENT = 0.14
+
+#: Where the three tones sit on the material ramp. Pulled in from the ends:
+#: a cel shadow is a darker version of the colour, not black, and a cel
+#: highlight is a lighter version of it, not white.
+SPAN = (0.30, 0.82)
+
+#: Ink line thickness, in pixels at a 96px character. Two reads as a drawn
+#: line at the size these sprites are shown; one reads as an artefact.
+INK_WEIGHT = 2
+
 
 def _n3(v):
     x, y, z = v
@@ -571,13 +608,14 @@ def _n3(v):
 class Shaded:
     """Draws lit primitives into a canvas."""
 
-    def __init__(self, canvas: "Canvas", bands: int = 5, dither: float = 0.6,
-                 light=LIGHT, ambient: float = 0.30) -> None:
+    def __init__(self, canvas: "Canvas", bands: int = BANDS, dither: float = DITHER,
+                 light=LIGHT, ambient: float = AMBIENT, span=SPAN) -> None:
         self.c = canvas
         self.bands = max(2, bands)
         self.dither = dither
         self.light = _n3(light)
         self.ambient = ambient
+        self.span = span
 
     # -- tone helper -------------------------------------------------------
     def _tone(self, mat: Ramp, lam: float, x: int, y: int, bias: float = 0.0,
@@ -591,14 +629,18 @@ class Shaded:
         # whole range turns every surface into static; a flat facet has a
         # constant fraction, so half its pixels would jump a band for no
         # reason. Clean bands with a broken edge is what reads as pixel art.
-        if dither and TRANSITION_LO < frac < TRANSITION_HI:
+        if dither and self.dither > 0 and TRANSITION_LO < frac < TRANSITION_HI:
             local = (frac - TRANSITION_LO) / (TRANSITION_HI - TRANSITION_LO)
             if local > bayer(x, y):
                 low += 1
         elif frac >= TRANSITION_HI:
             low += 1
 
-        return mat.at(min(self.bands - 1, low) / (self.bands - 1))
+        # Sampled across `span` rather than the whole ramp: the darkest cel
+        # tone is a shade of the colour, not the near-black the ramp ends on.
+        lo, hi = self.span
+        step = min(self.bands - 1, low) / (self.bands - 1)
+        return mat.at(lo + (hi - lo) * step)
 
     def _lambert(self, nx: float, ny: float, nz: float) -> float:
         lx, ly, lz = self.light
@@ -741,7 +783,10 @@ def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
                 if any(src.get(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                     border.append((x, y))
         for x, y in border:
-            dst.px[x, y] = mix(dst.px[x, y], edge, 0.72)
+            # Nearly solid: in a flat cartoon style the line where one form
+            # covers another is drawn line-art, the same weight as the outline
+            # around the outside, not a soft contact shadow.
+            dst.px[x, y] = mix(dst.px[x, y], edge, 0.92)
 
     dst.img.alpha_composite(src.img)
     dst.px = dst.img.load()

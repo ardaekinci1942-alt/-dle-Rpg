@@ -114,6 +114,7 @@ async function tap(page, locator) {
   if (await claim.count()) await claim.first().click();
   await page.waitForTimeout(2500);
   for (let i = 0; i < 5; i++) {
+    await dismiss(page);
     await page.screenshot({ path: `${OUT}/20-geared-battle-${i}.png` });
     await page.waitForTimeout(1400);
   }

@@ -12,7 +12,9 @@ import math
 from typing import Callable
 
 from palette import mat
-from pixel import Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift, texture
+from pixel import (
+    INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift, texture,
+)
 
 ICON = 48
 C = ICON // 2
@@ -21,11 +23,11 @@ OUTLINE = hex_to_rgba("#0c0817", 250)
 
 def _new() -> tuple[Canvas, Shaded]:
     c = Canvas(ICON, ICON)
-    return c, Shaded(c, bands=6)
+    return c, Shaded(c)
 
 
 def _finish(c: Canvas, glow: RGBA | None = None) -> Canvas:
-    c.outline(OUTLINE)
+    c.outline(OUTLINE, weight=INK_WEIGHT)
     if glow:
         c.glow(glow, radius=4, strength=0.42)
     return c
