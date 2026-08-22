@@ -20,7 +20,7 @@ import { preloadZone } from '../../render/assets';
 import { enemiesOfZone, bossOfZone } from '../../data/enemies';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
-import { forgeStrip, gearStrip, skillStrip } from './home';
+import { forgeStrip, gearStrip, hudStrip, skillStrip } from './home';
 import { iconUrl, openModal, toast, zoneTitle} from '../components';
 
 export class BattleScreen {
@@ -91,11 +91,14 @@ export class BattleScreen {
           ),
           h('div', { class: 'stage-foot' },
             h('div', {}, this.heroPlate, this.killTrack),
-            this.cooldownRow,
           ),
         ),
         this.deathVeil,
       ),
+      // The abilities are a bar under the stage, not an overlay on it. Seven
+      // labelled 52px slots is a third of a phone's stage height, and laid
+      // over the scene they stood exactly where the hero does.
+      this.cooldownRow,
       h('div', { class: 'battle-controls' },
         this.modeBtn,
         h('button', { class: 'btn', onclick: () => this.openTravel() },
@@ -129,6 +132,7 @@ export class BattleScreen {
   /** The panels under the stage: gear, then the forge. */
   private renderHome(): void {
     replace(this.homeBody,
+      hudStrip(this.game),
       gearStrip(this.game, () => this.renderHome()),
       skillStrip(this.game),
       forgeStrip(this.game, () => this.renderHome()));

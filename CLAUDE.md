@@ -151,6 +151,17 @@ The deeper screens still exist for depth; nothing that matters lives only there.
 Currency chips in the top bar are buttons that jump to where that currency
 comes from.
 
+**A scene is framed, not stacked.** Five bands, not four: sky, far, mid,
+ground and a `frame` that does *not* scroll and does *not* tile - dark,
+near-silhouette foliage or rock pinned to the left and right edges of the
+screen, drawn over the scenery and under the cast, with a vignette behind it.
+Depth in a flat picture comes from a lit middle inside an unlit border; four
+parallel strips give parallax and no depth at all. The far band is drawn
+*above* the near one for the same reason: a landmark that does not clear the
+treeline is a landmark nobody sees, which is how Frostpeak spent a build as a
+white void. Haze sells distance, but only in small doses - past about a third
+it eats the silhouette it was meant to push back.
+
 **Characters are supersampled.** `ART_SCALE` in `tools/art/pixel.py` is how many
 device pixels one logical unit of character art is worth. Painters keep drawing
 in a 96-unit space; `Canvas` resolves it finer. Two rules follow: a painter

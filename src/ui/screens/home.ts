@@ -23,6 +23,27 @@ import { bar, h, pixelImg } from '../dom';
 import { iconUrl, itemCell, itemDetail, openModal, toast } from '../components';
 
 /**
+ * Live numbers between the fight and the panels.
+ *
+ * Damage per second, effective health, crit and overall power - the four a
+ * player checks after every drop. They exist elsewhere on the hero sheet, but
+ * the point of a read-out is being where the fight is.
+ */
+export function hudStrip(game: Game): HTMLElement {
+  const d = game.sim.derived;
+  const dps = d.attack / d.attackInterval * (1 + d.critChance * (d.critDamage - 1));
+  const cell = (kind: string, icon: string, value: string) =>
+    h('div', { class: `cell ${kind}` }, pixelImg(iconUrl(icon), ''), value);
+
+  return h('div', { class: 'hud' },
+    cell('dps', 'sword', fmt(dps, 0)),
+    cell('hp', 'potion_health', fmt(d.maxHp, 0)),
+    cell('crit', 'dagger', `${Math.round(d.critChance * 100)}%`),
+    cell('pow', 'shard', fmt(d.power, 0)),
+  );
+}
+
+/**
  * The nine worn pieces, laid out as a grid under the stage.
  *
  * The same tiles the hero sheet uses; tapping one opens the same card. What is

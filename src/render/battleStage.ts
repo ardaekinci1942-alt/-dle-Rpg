@@ -665,6 +665,7 @@ export class BattleStage {
     }
 
     this.drawBackground(zoneId);
+    this.drawForeground(zoneId);
     this.drawEffects(dt, 'under');
     for (let i = MAX_PACK - 1; i >= 0; i--) this.drawEnemy(i, motion);
     this.drawHero(heroTier, weaponArt);
@@ -765,9 +766,47 @@ export class BattleStage {
     // Offsets chosen so each band's own ground line lands on the stage's:
     // the near band is tall now, and its horizon sits 26 units up from its
     // bottom edge.
-    this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 78);
+    // The far band is drawn high: its landmark has to clear the near band's
+    // treeline or the zone has no horizon.
+    this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 132);
     this.drawBand(zoneBand(art, 'mid'), this.scroll * 0.34, g - 124);
     this.drawBand(zoneBand(art, 'ground'), this.scroll * 1.0, g - 8, true);
+  }
+
+  /**
+   * Foliage at the edges of the stage and a darkened rim, drawn over the
+   * scenery and under the cast.
+   *
+   * This does not scroll. It is pinned to the screen, not to the world: it is
+   * the window the fight is seen through, and a window that slides past is a
+   * hedge. The vignette is the same idea in light rather than in shape.
+   */
+  private drawForeground(zoneId: string): void {
+    const ctx = this.ctx;
+    const art = zoneArt(zoneById(zoneId)?.id ?? ZONES[0].id);
+    const img = getImage(zoneBand(art, 'frame'));
+    if (img) {
+      // Full stage height and a capped width, rather than the source's own
+      // aspect. Height, because anything short leaves a hard horizontal cut
+      // across the sky where the band ends; capped width, because the frame
+      // is a border and a border that grows with the window eventually closes
+      // over the fight.
+      const half = Math.min(this.w * 0.2, 110);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(img, 0, 0, img.width / 2, img.height, 0, 0, half, this.h);
+      ctx.drawImage(img, img.width / 2, 0, img.width / 2, img.height,
+        this.w - half, 0, half, this.h);
+      ctx.restore();
+    }
+    const vg = ctx.createRadialGradient(
+      this.w / 2, this.h * 0.52, Math.min(this.w, this.h) * 0.28,
+      this.w / 2, this.h * 0.52, Math.max(this.w, this.h) * 0.72);
+    vg.addColorStop(0, 'rgba(12,14,24,0)');
+    vg.addColorStop(1, 'rgba(12,14,24,0.26)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, this.w, this.h);
   }
 
   private drawBand(path: string, offset: number, y: number, extendDown = false): void {

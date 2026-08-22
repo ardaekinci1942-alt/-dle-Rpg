@@ -92,10 +92,10 @@ describe('every zone has a full set of parallax bands', () => {
     expect(missing).toEqual([]);
   });
 
-  it('has sky, far, mid and ground on disk', () => {
+  it('has sky, far, mid, ground and frame on disk', () => {
     const missing: string[] = [];
     for (const zone of ZONES) {
-      for (const band of ['sky', 'far', 'mid', 'ground']) {
+      for (const band of ['sky', 'far', 'mid', 'ground', 'frame']) {
         const path = `zones/${zone.id}_${band}.png`;
         if (!fileExists(path)) missing.push(path);
       }

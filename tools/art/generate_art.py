@@ -196,6 +196,7 @@ def main() -> int:
         scenery.make_far(zone).save(str(zones_dir / f"{zone}_far.png"))
         scenery.make_mid(zone).save(str(zones_dir / f"{zone}_mid.png"))
         scenery.make_ground(zone).save(str(zones_dir / f"{zone}_ground.png"))
+        scenery.make_frame(zone).save(str(zones_dir / f"{zone}_frame.png"))
         manifest["zones"].append(zone)
     print(f"  {len(ZONE_SKIES)} zone backdrops (4 parallax bands each)")
 

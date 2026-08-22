@@ -83,13 +83,13 @@ export function getImage(path: string): HTMLImageElement | null {
 
 export const sprite = (id: string) => `sprites/${id}.png`;
 export const icon = (id: string) => `icons/${id}.png`;
-export const zoneBand = (zone: string, band: 'sky' | 'far' | 'mid' | 'ground') =>
+export const zoneBand = (zone: string, band: 'sky' | 'far' | 'mid' | 'ground' | 'frame') =>
   `zones/${zone}_${band}.png`;
 
 /** Warms the caches a zone needs before the player gets there. */
 export async function preloadZone(zone: string, enemyIds: string[]): Promise<void> {
   await Promise.all([
-    ...(['sky', 'far', 'mid', 'ground'] as const).map((b) => loadImage(zoneBand(zone, b))),
+    ...(['sky', 'far', 'mid', 'ground', 'frame'] as const).map((b) => loadImage(zoneBand(zone, b))),
     ...enemyIds.map((id) => loadImage(sprite(id))),
   ]);
 }
