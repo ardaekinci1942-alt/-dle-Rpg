@@ -8,12 +8,11 @@
 
 import { fmt, fmtClock } from '../../core/format';
 import { DUNGEONS, RESET_HOUR } from '../../data/dungeons';
-import { ZONE_BY_ID } from '../../data/zones';
 import type { Game } from '../../game/game';
 import { dungeonUnlocked, forecast, keysLeft, payoutFor, refreshKeys, runDungeon } from '../../game/dungeons';
 import { t, tKey } from '../../i18n';
 import { h, pixelImg } from '../dom';
-import { iconUrl, openModal, toast } from '../components';
+import { iconUrl, openModal, toast, zoneTitle } from '../components';
 
 /** Card tints, so four dailies read apart at a glance the way the zones do. */
 const CARD_TINT: Record<string, string> = {
@@ -36,7 +35,6 @@ export function dungeonsPanel(game: Game, redraw: () => void): HTMLElement[] {
       const keys = keysLeft(state, def.id);
       const shot = forecast(state, def, derived);
       const pay = payoutFor(def, shot.level, derived.raw.dungeonYield ?? 0);
-      const zone = ZONE_BY_ID[def.zone];
 
       return h('div', {
         class: `dungeon ${open ? '' : 'locked'}`,
@@ -45,7 +43,7 @@ export function dungeonsPanel(game: Game, redraw: () => void): HTMLElement[] {
         h('div', { class: 'body' },
           h('div', { class: 'title' }, pixelImg(iconUrl(def.icon), ''), tKey(def.label)),
           h('div', { class: 'sub' }, open
-            ? t('dungeon.level', { level: shot.level, zone: tKey(zone?.label ?? 'zone.meadows') })
+            ? t('dungeon.level', { level: shot.level, zone: zoneTitle(def.zone) })
             : t('dungeon.locked', { level: def.levelReq })),
           h('div', { class: 'sub' },
             `${t('dungeon.pays')} ${fmt(pay.amount, 0)} ${t(`mat.${def.reward}` as never)}`),

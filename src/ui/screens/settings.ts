@@ -2,14 +2,13 @@
 
 import { fmt } from '../../core/format';
 import { RARITIES, type Rarity } from '../../data/items';
-import { ZONE_BY_ID } from '../../data/zones';
 import { ASCENSION_BONUSES } from '../../game/character';
 import { ASCEND_ZONE, ascend, ascensionReward, canAscend, spendAether } from '../../game/ascension';
 import type { Game } from '../../game/game';
 import type { Language } from '../../game/state';
 import { LANGUAGE_NAMES, setLanguage, t, tKey } from '../../i18n';
 import { h, pixelImg, replace } from '../dom';
-import { confirmModal, iconUrl, openModal, toast } from '../components';
+import { confirmModal, iconUrl, openModal, toast, zoneTitle} from '../components';
 
 const VERSION = '0.1.0';
 
@@ -82,7 +81,7 @@ export class SettingsScreen {
           onclick: () => this.doAscend(reward),
         }, canAscend(state)
           ? `${t('ascend.confirm')} · ${t('ascend.reward', { points: reward })}`
-          : t('ascend.locked', { zone: tKey(ZONE_BY_ID[ASCEND_ZONE.id].label) })),
+          : t('ascend.locked', { zone: zoneTitle(ASCEND_ZONE.id) })),
       ),
 
       // -- automation -----------------------------------------------------

@@ -11,7 +11,7 @@
  * tooltip's stat list.
  */
 
-import { AFFIX_BY_ID, BASE_BY_ID, type Item, RARITY, affixValue } from '../data/items';
+import { AFFIX_BY_ID, BASE_BY_ID, type Item, RARITY, affixValue, tierFor } from '../data/items';
 import { STAT_META } from '../data/stats';
 import { tKey } from '../i18n';
 
@@ -40,9 +40,18 @@ export function itemName(item: Item): string {
 
   const parts: string[] = [];
   if (prefix) parts.push(tKey(prefix.id));
+  // The material sits between the affix and the base - "Cruel Quantum Sword" -
+  // so the ladder is visible at a glance without pushing the affix, which is
+  // what the player actually chose, off the front of the name.
+  else parts.push(tKey(tierFor(item.ilvl).label));
   parts.push(baseName);
   if (suffix) parts.push(tKey(suffix.id));
   return parts.join(' ');
+}
+
+/** The material band an item falls in, for the tint on its card. */
+export function itemTier(item: Item) {
+  return tierFor(item.ilvl);
 }
 
 export function rarityName(item: Item): string {

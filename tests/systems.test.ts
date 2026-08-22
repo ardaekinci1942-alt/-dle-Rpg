@@ -11,11 +11,15 @@ import { describe, expect, it } from 'vitest';
 
 import { Rng } from '../src/core/rng';
 import { DUNGEONS, DUNGEON_BY_ID, dungeonDay } from '../src/data/dungeons';
+import {
+  ENDLESS_FIRST, ZONES, endlessId, enemyLevel, makeEndlessZone, nextZoneId, powerCurve,
+  zoneById, zoneIndex,
+} from '../src/data/zones';
 import { RESEARCH, RESEARCH_BY_ID, researchSeconds } from '../src/data/research';
 import { PETS, PET_SLOTS, hatcheryGoal, summonOdds, summonWeights } from '../src/data/pets';
 import { RARITIES } from '../src/data/items';
 import { Simulation } from '../src/game/combat';
-import { deriveStats } from '../src/game/character';
+import { MAX_LEVEL, deriveStats, xpToNext } from '../src/game/character';
 import { activeResearch, researchStats, settleResearch, skipResearch, startResearch } from '../src/game/research';
 import { equipPet, petStats, summonPet } from '../src/game/pets';
 import { forecast, keysLeft, payoutFor, refreshKeys, runDungeon } from '../src/game/dungeons';
@@ -232,6 +236,82 @@ describe('dungeons', () => {
       if (def.reward === 'eggs' || def.reward === 'gems') {
         expect(pay.amount).toBeLessThan(300);
       }
+    }
+  });
+});
+
+describe('the endless ladder', () => {
+  it('keeps every number finite all the way to the level cap', () => {
+    // The old build stopped at level 500 because the curve overflowed float64
+    // past it. This is the assertion that says it does not any more.
+    for (const level of [1, 220, 500, 2000, 5000, MAX_LEVEL, MAX_LEVEL + 5000]) {
+      const curve = powerCurve(level);
+      expect(Number.isFinite(curve), `curve at ${level}`).toBe(true);
+      // Squared, because damage and hit points both carry the curve and the
+      // balance tool multiplies them.
+      expect(Number.isFinite(curve * curve), `curve squared at ${level}`).toBe(true);
+      // At the cap `xpToNext` is deliberately Infinity - there is no next
+      // level - so the check is that everything *below* it is a real number.
+      if (level < MAX_LEVEL) expect(Number.isFinite(xpToNext(level))).toBe(true);
+    }
+  });
+
+  it('generates the same chapter every time it is asked', () => {
+    for (const chapter of [9, 17, 64]) {
+      expect(makeEndlessZone(chapter)).toEqual(makeEndlessZone(chapter));
+      expect(zoneById(endlessId(chapter))).toEqual(makeEndlessZone(chapter));
+    }
+  });
+
+  it('hands each chapter to the next without a step in enemy level', () => {
+    for (let chapter = ENDLESS_FIRST; chapter < ENDLESS_FIRST + 60; chapter++) {
+      const here = makeEndlessZone(chapter);
+      const next = makeEndlessZone(chapter + 1);
+      const lastStage = enemyLevel(here, here.stages);
+      // The last stage of a chapter lands within one stage of the next
+      // chapter's floor: any gap is a wall, any overlap is a level wasted.
+      expect(Math.abs(next.baseLevel - lastStage),
+        `chapter ${chapter} does not hand over cleanly`).toBeLessThanOrEqual(here.levelPerStage + 1);
+    }
+  });
+
+  it('never runs out of road, and orders chapters after the written zones', () => {
+    let id = ZONES[0].id;
+    let previous = -1;
+    for (let i = 0; i < 200; i++) {
+      const index = zoneIndex(id);
+      expect(index, `${id} is out of order`).toBe(previous + 1);
+      previous = index;
+      const next = nextZoneId(id);
+      expect(next).not.toBe(id);
+      expect(zoneById(next), `${next} does not resolve`).toBeTruthy();
+      id = next;
+    }
+  });
+
+  it('refuses a chapter the character has not levelled into', () => {
+    const { state, sim } = fresh(1);
+    const far = makeEndlessZone(40);
+    expect(sim.travelTo(far.id)).toBe(false);
+    expect(state.progress.zone).toBe(ZONES[0].id);
+  });
+
+  it('stays beatable at every depth', () => {
+    // The whole point of one shared curve: a chapter eighty fight should read
+    // the same as a chapter nine fight, because both sides scale together.
+    for (const chapter of [9, 40, 100]) {
+      const zone = makeEndlessZone(chapter);
+      const { state, sim } = fresh(1);
+      addLevels(sim, zone.levelReq - 1);
+      gearUp(state, 'epic', undefined, new Rng(4242));
+      sim.invalidate();
+      expect(sim.travelTo(zone.id), `cannot reach chapter ${chapter}`).toBe(true);
+
+      const before = state.progress.totalKills;
+      sim.advance(300_000, 200_000);
+      expect(state.progress.totalKills - before,
+        `chapter ${chapter} killed nothing in five minutes`).toBeGreaterThan(50);
+      expect(Number.isFinite(deriveStats(state).attack)).toBe(true);
     }
   });
 });

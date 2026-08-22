@@ -8,7 +8,9 @@
  */
 
 import { clamp, fmt } from '../../core/format';
-import { ZONE_BY_ID, ZONES, zoneIndex } from '../../data/zones';
+import {
+  ENDLESS_FIRST, ZONES, type ZoneDef, endlessId, zoneArt, zoneById, zoneIndex,
+} from '../../data/zones';
 import { TALENT_BY_ID, talentCooldown } from '../../data/skills';
 import { heroTierFor, heroWeaponArt } from '../../game/character';
 import type { CombatEvent } from '../../game/combat';
@@ -18,7 +20,7 @@ import { preloadZone } from '../../render/assets';
 import { enemiesOfZone, bossOfZone } from '../../data/enemies';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
-import { iconUrl, openModal, toast } from '../components';
+import { iconUrl, openModal, toast, zoneTitle} from '../components';
 
 export class BattleScreen {
   readonly el: HTMLElement;
@@ -134,9 +136,9 @@ export class BattleScreen {
   }
 
   private async preload(): Promise<void> {
-    const zone = this.game.state.progress.zone;
-    const ids = [...enemiesOfZone(zone).map((e) => e.id), bossOfZone(zone).id];
-    await preloadZone(zone, ids);
+    const art = zoneArt(this.game.state.progress.zone);
+    const ids = [...enemiesOfZone(art).map((e) => e.id), bossOfZone(art).id];
+    await preloadZone(art, ids);
   }
 
   private onTick(events: CombatEvent[]): void {
@@ -154,7 +156,7 @@ export class BattleScreen {
           }
           break;
         case 'zoneUnlocked':
-          toast(tKey(ZONE_BY_ID[event.zone].label), 'var(--arcane)');
+          toast(zoneTitle(event.zone), 'var(--arcane)');
           break;
         case 'travel':
           void this.preload();
@@ -162,7 +164,7 @@ export class BattleScreen {
         case 'zoneCleared':
           toast(event.runComplete
             ? t('battle.runComplete')
-            : t('battle.zoneCleared', { zone: tKey(ZONE_BY_ID[event.zone].label) }), 'var(--gold)');
+            : t('battle.zoneCleared', { zone: zoneTitle(event.zone) }), 'var(--gold)');
           break;
         default:
           break;
@@ -229,7 +231,7 @@ export class BattleScreen {
   private renderOverlay(force: boolean): void {
     const state = this.game.state;
     const snap = this.game.sim.snapshot();
-    const zone = ZONE_BY_ID[state.progress.zone] ?? ZONES[0];
+    const zone = zoneById(state.progress.zone) ?? ZONES[0];
 
     const sig = [
       zone.id, state.progress.stage, state.progress.kills, state.progress.bossActive,
@@ -240,7 +242,7 @@ export class BattleScreen {
     if (!force && sig === this.overlaySig) return;
     this.overlaySig = sig;
 
-    this.zoneName.textContent = tKey(zone.label);
+    this.zoneName.textContent = zoneTitle(zone.id);
     this.zoneStage.textContent = t('battle.stageOf', { stage: state.progress.stage, total: zone.stages });
     replace(this.stageTrack,
       h('span', { class: 'knob' }),
@@ -314,7 +316,17 @@ export class BattleScreen {
     const state = this.game.state;
     const current = zoneIndex(state.progress.zone);
 
-    const cards = ZONES.map((zone, i) => {
+    // The eight written zones, plus every generated chapter the player has
+    // already reached and the next one after it - so the list keeps growing
+    // without ever printing a thousand rows nobody can travel to.
+    const reached = Math.max(zoneIndex(state.progress.highestZone), current);
+    const list: ZoneDef[] = [...ZONES];
+    for (let i = ZONES.length; i <= reached + 1; i++) {
+      const zone = zoneById(endlessId(ENDLESS_FIRST + (i - ZONES.length)));
+      if (zone) list.push(zone);
+    }
+
+    const cards = list.map((zone, i) => {
       const unlocked = state.hero.level >= zone.levelReq;
       const isCurrent = i === current;
       return h('button', {
@@ -331,7 +343,7 @@ export class BattleScreen {
       },
         h('div', { class: 'swatch', style: `background:${zone.accent}` }),
         h('div', { class: 'info' },
-          h('div', { class: 'zone-title' }, tKey(zone.label)),
+          h('div', { class: 'zone-title' }, zoneTitle(zone.id)),
           h('div', { class: 'tiny faint' },
             isCurrent ? t('battle.currentZone')
               : unlocked ? t('battle.stageOf', { stage: 1, total: zone.stages })

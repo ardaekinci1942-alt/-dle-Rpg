@@ -52,8 +52,106 @@ export const ZONES: ZoneDef[] = [
 
 export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
+// --------------------------------------------------------------------------
+// the endless ladder
+// --------------------------------------------------------------------------
+/**
+ * After the eight authored zones the road keeps going.
+ *
+ * The story ends at the Throne, and that ending stays where it is - but an
+ * idle game that stops having somewhere to walk is an idle game that stops.
+ * Chapters past the Throne are generated rather than written: same rosters,
+ * same backdrops, a level band that keeps climbing, and a number in the
+ * banner. A player who wants to see how far the road goes can keep going
+ * until the level cap, which is thousands of levels away.
+ */
+export const ENDLESS_FIRST = ZONES.length + 1;   // the Throne is chapter 8
+export const ENDLESS_STAGES = 25;
+/** Enemy level at the first endless chapter, and how far each chapter climbs. */
+export const ENDLESS_BASE = 250;
+export const ENDLESS_SPAN = 100;
+
+/** The chapter number behind an endless id, or null for an authored zone. */
+export function endlessChapter(id: string): number | null {
+  const match = /^endless_(\d+)$/.exec(id);
+  if (!match) return null;
+  const chapter = Number(match[1]);
+  return chapter >= ENDLESS_FIRST ? chapter : null;
+}
+
+export function endlessId(chapter: number): string {
+  return `endless_${Math.max(ENDLESS_FIRST, Math.floor(chapter))}`;
+}
+
+/**
+ * Builds one endless chapter.
+ *
+ * Deterministic in its chapter number and nothing else, so two devices, a save
+ * from last week and the balance tool all agree on what chapter forty is.
+ */
+export function makeEndlessZone(chapter: number): ZoneDef {
+  const n = Math.max(ENDLESS_FIRST, Math.floor(chapter));
+  const step = n - ENDLESS_FIRST;
+  const art = ZONES[step % ZONES.length];
+  const baseLevel = ENDLESS_BASE + step * ENDLESS_SPAN;
+  return {
+    id: endlessId(n),
+    label: 'zone.endless',
+    levelReq: baseLevel,
+    baseLevel,
+    // The stages inside a chapter carry it exactly as far as the next
+    // chapter's floor and no further. Anything steeper and enemy level runs
+    // away from the hero *within* a chapter, which is the shape of a wall.
+    levelPerStage: ENDLESS_SPAN / ENDLESS_STAGES,
+    killsPerStage: 30,
+    stages: ENDLESS_STAGES,
+    // Rewards keep pace with the curve rather than with the chapter number, so
+    // a chapter forty kill is worth what a chapter forty kill costs.
+    reward: FINAL_ZONE_REWARD * Math.pow(1.55, step + 1),
+    accent: art.accent,
+  };
+}
+
+/** Any zone the game can be in, authored or generated. */
+export function zoneById(id: string): ZoneDef | undefined {
+  const authored = ZONE_BY_ID[id];
+  if (authored) return authored;
+  const chapter = endlessChapter(id);
+  return chapter === null ? undefined : makeEndlessZone(chapter);
+}
+
+/**
+ * Where a zone sits in the running order.
+ *
+ * Authored zones are 0..7 and endless chapters continue from there, so the
+ * same comparison that gates travel and tracks the furthest point reached
+ * works either side of the Throne.
+ */
 export function zoneIndex(id: string): number {
-  return ZONES.findIndex((z) => z.id === id);
+  const authored = ZONES.findIndex((z) => z.id === id);
+  if (authored >= 0) return authored;
+  const chapter = endlessChapter(id);
+  return chapter === null ? -1 : ZONES.length + (chapter - ENDLESS_FIRST);
+}
+
+/** The zone whose artwork and roster a generated chapter borrows. */
+export function zoneArt(id: string): string {
+  const chapter = endlessChapter(id);
+  if (chapter === null) return id;
+  return ZONES[(chapter - ENDLESS_FIRST) % ZONES.length].id;
+}
+
+/** The chapter number shown in the banner: 1..8 authored, then onward. */
+export function chapterNumber(id: string): number {
+  return zoneIndex(id) + 1;
+}
+
+/** What opens once a zone is cleared. The road never runs out. */
+export function nextZoneId(id: string): string {
+  const index = zoneIndex(id);
+  if (index < 0) return ZONES[0].id;
+  if (index + 1 < ZONES.length) return ZONES[index + 1].id;
+  return endlessId(ENDLESS_FIRST + (index + 1 - ZONES.length));
 }
 
 /** Enemy level for a given zone and stage. */
@@ -62,11 +160,19 @@ export function enemyLevel(zone: ZoneDef, stage: number): number {
   return Math.max(1, Math.round(zone.baseLevel + (capped - 1) * zone.levelPerStage));
 }
 
-/** The last zone; clearing its final stage completes a run. */
+/** The last authored zone; clearing its final stage finishes the *story*. */
 export const FINAL_ZONE = ZONES[ZONES.length - 1];
+const FINAL_ZONE_REWARD = FINAL_ZONE.reward;
 
+/**
+ * True once the written road is walked to its end.
+ *
+ * This is what plays the epilogue and unlocks Ascension. It is deliberately
+ * not the end of the game: past here the endless chapters take over, and a
+ * player can either ascend or keep walking.
+ */
 export function isRunComplete(zoneId: string, stage: number): boolean {
-  return zoneId === FINAL_ZONE.id && stage >= FINAL_ZONE.stages;
+  return zoneIndex(zoneId) >= ZONES.length - 1 && stage >= FINAL_ZONE.stages;
 }
 
 /**
@@ -85,16 +191,35 @@ export function isRunComplete(zoneId: string, stage: number): boolean {
 /**
  * Ceiling on the curve's input.
  *
- * `powerCurve` is exponential, so a level in the thousands overflows float64
- * and turns every stat in the game into Infinity. Nothing should ever reach
- * this - levels cap at 500 and stages cap per zone - but the clamp means a
- * future content addition that miscounts cannot corrupt a save.
+ * The curve is exponential, so far enough out it overflows float64 and turns
+ * every stat in the game into Infinity. Nothing should reach this - levels cap
+ * below it and stages cap per zone - but the clamp means a future content
+ * addition that miscounts cannot corrupt a save.
  */
-export const MAX_CURVE_INPUT = 600;
+export const MAX_CURVE_INPUT = 10_500;
+
+/**
+ * Where the curve eases off.
+ *
+ * Below the knee the game climbs at eight percent a level, which is what makes
+ * the first two hundred levels feel like they are going somewhere. Held at
+ * that rate the curve passes 10^300 before level four thousand and every
+ * number in the game becomes Infinity - which is why the old build stopped at
+ * five hundred. Above the knee the rate drops to two and a half percent, and
+ * because *both sides of every fight read the same curve*, a gentler slope
+ * changes nothing about the balance: it only buys thousands more levels of
+ * headroom inside float64.
+ */
+export const CURVE_KNEE = 220;
+const KNEE_BASE = Math.pow(1.08, CURVE_KNEE - 1) * (1 + (CURVE_KNEE - 1) * 0.12);
 
 export function powerCurve(n: number): number {
   const clamped = Math.min(Math.max(1, n), MAX_CURVE_INPUT);
-  return Math.pow(1.08, clamped - 1) * (1 + (clamped - 1) * 0.12);
+  if (clamped <= CURVE_KNEE) {
+    return Math.pow(1.08, clamped - 1) * (1 + (clamped - 1) * 0.12);
+  }
+  const past = clamped - CURVE_KNEE;
+  return KNEE_BASE * Math.pow(1.025, past) * (1 + past * 0.02);
 }
 
 /** @deprecated kept as the enemy-facing name for `powerCurve`. */

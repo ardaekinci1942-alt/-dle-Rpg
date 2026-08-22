@@ -11,7 +11,7 @@ import { Rng, hashString } from '../core/rng';
 import {
   BASE_BY_ID, ITEM_BASES, type Item, type Rarity, RARITY, buyValue, sellValue,
 } from '../data/items';
-import { ZONE_BY_ID, ZONES, lootLevel } from '../data/zones';
+import { ZONES, lootLevel, zoneById} from '../data/zones';
 import { rollItem } from './loot';
 import type { GameState, ShopEntry } from './state';
 import { makeUidFactory } from './state';
@@ -42,7 +42,7 @@ export function rerollCost(state: GameState): number {
 
 /** Item level the shop stocks: a little above what the player is farming. */
 export function shopItemLevel(state: GameState): number {
-  const zone = ZONE_BY_ID[state.progress.zone] ?? ZONES[0];
+  const zone = zoneById(state.progress.zone) ?? ZONES[0];
   return Math.max(1, Math.round(lootLevel(zone, state.progress.stage) * 1.08 + 1));
 }
 

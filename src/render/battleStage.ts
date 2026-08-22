@@ -15,7 +15,7 @@
 import { clamp, fmt, lerp } from '../core/format';
 import type { CombatEvent, CombatSnapshot, DamageFlavor } from '../game/combat';
 import { MAX_PACK } from '../game/combat';
-import { ZONE_BY_ID, ZONES } from '../data/zones';
+import { ZONES, zoneArt, zoneById } from '../data/zones';
 import { TALENT_BY_ID } from '../data/skills';
 import { itemName } from '../game/naming';
 import { tKey } from '../i18n';
@@ -710,10 +710,13 @@ export class BattleStage {
 
   private drawBackground(zoneId: string): void {
     const ctx = this.ctx;
-    const zone = ZONE_BY_ID[zoneId] ?? ZONES[0];
+    const zone = zoneById(zoneId) ?? ZONES[0];
+    // Generated chapters borrow an authored zone's backdrop; the art id is not
+    // the zone id past the Throne.
+    const art = zoneArt(zone.id);
     const g = this.groundY;
 
-    const sky = getImage(zoneBand(zone.id, 'sky'));
+    const sky = getImage(zoneBand(art, 'sky'));
     if (sky) {
       // Fit to width and sit the bottom edge on the horizon. Stretching to the
       // full stage squashes the sun into an ellipse on a portrait phone;
@@ -727,9 +730,9 @@ export class BattleStage {
       ctx.fillRect(0, 0, this.w, this.h);
     }
 
-    this.drawBand(zoneBand(zone.id, 'far'), this.scroll * 0.12, g - 74);
-    this.drawBand(zoneBand(zone.id, 'mid'), this.scroll * 0.34, g - 44);
-    this.drawBand(zoneBand(zone.id, 'ground'), this.scroll * 1.0, g - 6, true);
+    this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 74);
+    this.drawBand(zoneBand(art, 'mid'), this.scroll * 0.34, g - 44);
+    this.drawBand(zoneBand(art, 'ground'), this.scroll * 1.0, g - 6, true);
   }
 
   private drawBand(path: string, offset: number, y: number, extendDown = false): void {

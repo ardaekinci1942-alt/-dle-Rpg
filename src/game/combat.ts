@@ -19,7 +19,8 @@ import type { Rng } from '../core/rng';
 import { clamp } from '../core/format';
 import { type EnemyDef, TRAIT_EFFECTS, bossOfZone, enemiesOfZone } from '../data/enemies';
 import {
-  ZONE_BY_ID, type ZoneDef, ZONES, enemyLevel, isRunComplete, levelScale, powerCurve, zoneIndex,
+  type ZoneDef, ZONES, enemyLevel, isRunComplete, levelScale, nextZoneId, powerCurve,
+  zoneArt, zoneById, zoneIndex,
 } from '../data/zones';
 import { type SpellElement, TALENT_BY_ID, talentCooldown, talentScale } from '../data/skills';
 import {
@@ -73,7 +74,7 @@ const DOT_REPORT_MS = 500;
 
 /** How each spell element reads in the damage numbers. */
 const SPELL_FLAVOR: Record<SpellElement, DamageFlavor> = {
-  fire: 'burn', cold: 'frost', lightning: 'shock', arcane: 'shock',
+  fire: 'burn', cold: 'frost', lightning: 'shock', arcane: 'shock', void: 'execute',
 };
 
 export interface Ailments {
@@ -201,7 +202,7 @@ export class Simulation {
   }
 
   get zone(): ZoneDef {
-    return ZONE_BY_ID[this.state.progress.zone] ?? ZONES[0];
+    return zoneById(this.state.progress.zone) ?? ZONES[0];
   }
 
   snapshot(): CombatSnapshot {
@@ -271,9 +272,12 @@ export class Simulation {
     const level = enemyLevel(zone, progress.stage);
 
     if (progress.bossActive) {
-      this.enemies = [this.makeEnemy(bossOfZone(zone.id), level + 2, 0)];
+      this.enemies = [this.makeEnemy(bossOfZone(zoneArt(zone.id)), level + 2, 0)];
     } else {
-      const pool = enemiesOfZone(zone.id);
+      // Generated chapters borrow an authored zone's roster and backdrop, so a
+      // chapter forty is a real place with real monsters in it rather than a
+      // number with nothing to draw.
+      const pool = enemiesOfZone(zoneArt(zone.id));
       const count = Math.min(MAX_PACK, this.packSize(zone));
       this.enemies = Array.from({ length: count }, (_, i) =>
         this.makeEnemy(this.rng.pick(pool), level, i));
@@ -589,6 +593,37 @@ export class Simulation {
         this.applySpellElement(struck, effect.element, raw);
         break;
       }
+      case 'volley': {
+        // Several fast weapon hits rather than one big one. It reads
+        // differently on screen and it plays differently: each hit rolls crit
+        // and lifesteal separately, so a volley is worth more to a build that
+        // has invested in either.
+        if (!this.enemies.length) return;
+        const per = d.attack * effect.damageMult * scale;
+        events.push({ t: 'skill', id, damage: Math.round(per * effect.hits), heal: 0 });
+        for (let i = 0; i < effect.hits; i++) {
+          const target = this.enemies[i % Math.max(1, this.enemies.length)];
+          if (!target || target.hp <= 0) continue;
+          this.hit(target, mitigate(per, target.armor, target.level, d.armorPen),
+                   d, events, i === 0 ? 'crit' : 'hit');
+        }
+        break;
+      }
+      case 'drain': {
+        // Damage that comes back as health. The only ability in the game that
+        // both hurts and heals, which is what makes it the answer to a zone
+        // that is killing you slowly rather than quickly.
+        const target = this.enemies[0];
+        if (!target) return;
+        const raw = d.spellPower * effect.spellMult * scale;
+        const dealt = mitigate(raw, target.armor, target.level, Math.max(0.5, d.armorPen));
+        const healed = Math.min(Math.round(dealt * 0.55), Math.max(0, d.maxHp - this.state.hero.hp));
+        this.state.hero.hp += healed;
+        events.push({ t: 'skill', id, damage: Math.round(dealt), heal: healed });
+        this.hit(target, dealt, d, events, SPELL_FLAVOR[effect.element]);
+        this.applySpellElement([target], effect.element, raw);
+        break;
+      }
       case 'heal': {
         const amount = Math.round(d.maxHp * effect.healPct * scale);
         const healed = Math.min(amount, d.maxHp - this.state.hero.hp);
@@ -699,7 +734,7 @@ export class Simulation {
   }
 
   travelTo(zoneId: string, events: CombatEvent[] = []): boolean {
-    const zone = ZONE_BY_ID[zoneId];
+    const zone = zoneById(zoneId);
     if (!zone || this.state.hero.level < zone.levelReq) return false;
 
     const progress = this.state.progress;
@@ -719,8 +754,16 @@ export class Simulation {
     return true;
   }
 
+  /**
+   * The next place to walk to, authored or generated.
+   *
+   * Past the last written zone this keeps returning chapters, which is what
+   * makes the ladder endless: there is always somewhere the road goes, and the
+   * only thing that stops it is the level requirement the player has not met
+   * yet.
+   */
   nextZone(): ZoneDef | null {
-    const next = ZONES[zoneIndex(this.state.progress.zone) + 1];
+    const next = zoneById(nextZoneId(this.state.progress.zone));
     return next && this.state.hero.level >= next.levelReq ? next : null;
   }
 
@@ -732,7 +775,9 @@ export class Simulation {
       const complete = isRunComplete(zone.id, progress.stage);
       events.push({ t: 'zoneCleared', zone: zone.id, runComplete: complete });
       const next = this.nextZone();
-      if (!complete && next && this.state.settings.autoTravel) this.travelTo(next.id, events);
+      // The epilogue plays once, at the end of the written road; travelling on
+      // past it into the endless chapters is not blocked by it.
+      if (next && this.state.settings.autoTravel) this.travelTo(next.id, events);
       return;
     }
     progress.stage++;

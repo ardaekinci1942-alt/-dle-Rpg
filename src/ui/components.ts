@@ -3,14 +3,30 @@
 import { fmt, fmtSigned, pct } from '../core/format';
 import {
   BASE_BY_ID, type Item, RARITY_INDEX, type Rarity, SET_BY_ID, UNIQUE_BY_ID,
-  itemQuality, itemScore, itemStats, weaponSwing,
+  itemQuality, itemScore, itemStats, tierFor, weaponSwing,
 } from '../data/items';
 import { STAT_META, type StatKey, statEntries } from '../data/stats';
 import { affixLines, itemName } from '../game/naming';
 import { t, tKey } from '../i18n';
+import { chapterNumber, endlessChapter, zoneById } from '../data/zones';
 import { assetUrl, icon, sprite } from '../render/assets';
 import { FRAME_COUNT } from '../render/anim';
 import { type Attrs, append, h, pixelImg } from './dom';
+
+/**
+ * A zone's name, written out.
+ *
+ * Authored zones have their own; generated chapters share one string with the
+ * chapter number substituted, which is how a road that never ends still reads
+ * as somewhere rather than as `endless_41`.
+ */
+export function zoneTitle(id: string): string {
+  const zone = zoneById(id);
+  if (!zone) return id;
+  return endlessChapter(id) === null
+    ? tKey(zone.label)
+    : tKey(zone.label, { n: chapterNumber(id) });
+}
 
 export function iconUrl(name: string): string {
   return assetUrl(icon(name));
@@ -138,7 +154,8 @@ export function itemDetail(item: Item, equipped: Item | null): HTMLElement {
         h('div', { class: `name text-${item.rarity}` },
           unique ? tKey(unique.label) : itemName(item)),
         h('div', { class: 'tiny faint' },
-          `${tKey(`rarity.${item.rarity}`)} · ${t('ui.ilvl', { level: item.ilvl })}`),
+          `${tKey(`rarity.${item.rarity}`)} · ${tKey(tierFor(item.ilvl).label)}`
+          + ` · ${t('ui.ilvl', { level: item.ilvl })}`),
         set ? h('div', { class: 'tiny text-uncommon' }, tKey(set.label)) : null,
       ),
     ),

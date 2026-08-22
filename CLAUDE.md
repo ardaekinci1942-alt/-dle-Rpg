@@ -75,7 +75,16 @@ by the curve at the character's level.
 **Nothing may reach infinity.** Levels cap at `MAX_LEVEL`, stages cap at the
 zone's `stages`, and `powerCurve` clamps its input. An idle game runs
 unattended for days; a number that overflows float64 silently stops the
-simulation rather than crashing, which is far worse.
+simulation rather than crashing, which is far worse. The curve eases off above
+`CURVE_KNEE` for exactly this reason - held at eight percent a level it passes
+10^300 before level four thousand, and because both sides of every fight read
+the same curve, a gentler slope costs nothing and buys thousands of levels.
+
+**The road does not end.** Eight authored zones carry the story; past the
+Throne, `makeEndlessZone` generates chapters from their number alone -
+deterministic, borrowing an authored zone's roster and backdrop, with a level
+band that hands off cleanly to the next. Ascension is a choice at the end of
+the story, not the only thing left to do.
 
 **The simulation is deterministic and headless.** `Simulation` mutates
 `GameState` on a fixed 100 ms tick and knows nothing about the DOM. Offline

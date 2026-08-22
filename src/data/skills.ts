@@ -19,7 +19,7 @@ export type TalentKind = 'passive' | 'active';
  * reaches the whole pack. It is also what the renderer colours the projectile
  * by, so what a spell does and what it looks like cannot drift apart.
  */
-export type SpellElement = 'fire' | 'cold' | 'lightning' | 'arcane';
+export type SpellElement = 'fire' | 'cold' | 'lightning' | 'arcane' | 'void';
 
 /** What an active ability does when it fires. */
 export type ActiveEffect =
@@ -28,6 +28,8 @@ export type ActiveEffect =
   | { type: 'bolt'; spellMult: number; element: SpellElement }   // focused spell
   | { type: 'nova'; spellMult: number; element: SpellElement }   // spell on the whole pack
   | { type: 'heal'; healPct: number }             // restore % of max hp
+  | { type: 'drain'; spellMult: number; element: SpellElement }  // spell hit that heals
+  | { type: 'volley'; damageMult: number; hits: number }         // several fast weapon hits
   | { type: 'buff'; stats: Partial<Record<StatKey, number>>; durationMs: number };
 
 export interface TalentDef {
@@ -155,6 +157,36 @@ export const TALENTS: TalentDef[] = [
   // Core - useful to every build
   // ======================================================================
   {
+    id: 'butchery', kind: 'passive', branch: 'fury', label: 'talent.butchery',
+    description: 'talent.butchery.desc', icon: 'dagger', levelReq: 20, maxRank: 60, costPerRank: 2,
+    perRank: { executeThreshold: 0.0018, attack: 3 },
+  },
+  {
+    id: 'marksman', kind: 'passive', branch: 'precision', label: 'talent.marksman',
+    description: 'talent.marksman.desc', icon: 'bow', levelReq: 20, maxRank: 60, costPerRank: 2,
+    perRank: { critDamage: 0.012, agility: 2 },
+  },
+  {
+    id: 'resonance', kind: 'passive', branch: 'arcana', label: 'talent.resonance',
+    description: 'talent.resonance.desc', icon: 'orb', levelReq: 20, maxRank: 60, costPerRank: 2,
+    perRank: { skillPower: 0.006, spellPower: 3 },
+  },
+  {
+    id: 'immovable', kind: 'passive', branch: 'bulwark', label: 'talent.immovable',
+    description: 'talent.immovable.desc', icon: 'shield', levelReq: 20, maxRank: 60, costPerRank: 2,
+    perRank: { blockChance: 0.0022, armor: 4 },
+  },
+  {
+    id: 'beastmaster', kind: 'passive', branch: 'core', label: 'talent.beastmaster',
+    description: 'talent.beastmaster.desc', icon: 'amulet', levelReq: 25, maxRank: 40, costPerRank: 2,
+    perRank: { petPower: 0.012 },
+  },
+  {
+    id: 'delver', kind: 'passive', branch: 'core', label: 'talent.delver',
+    description: 'talent.delver.desc', icon: 'key', levelReq: 25, maxRank: 30, costPerRank: 2,
+    perRank: { dungeonYield: 0.010 },
+  },
+  {
     id: 'treasure_hunter', kind: 'passive', branch: 'core', label: 'talent.treasureHunter',
     description: 'talent.treasureHunter.desc', icon: 'gold', levelReq: 8, maxRank: 25,
     costPerRank: 2, perRank: { goldFind: 0.02, magicFind: 0.015 },
@@ -226,6 +258,42 @@ export const TALENTS: TalentDef[] = [
     description: 'talent.shieldWall.desc', icon: 'shield', levelReq: 22, maxRank: 15,
     costPerRank: 3, cooldown: 35, cooldownPerRank: 0.02, scalePerRank: 0.1,
     effect: { type: 'buff', stats: { damageReduction: 0.18, armorPct: 0.4 }, durationMs: 10000 },
+  },
+  {
+    id: 'whirlwind', kind: 'active', branch: 'fury', label: 'talent.whirlwind',
+    description: 'talent.whirlwind.desc', icon: 'axe', levelReq: 26, maxRank: 20, costPerRank: 3,
+    cooldown: 13, cooldownPerRank: 0.02, scalePerRank: 0.17,
+    effect: { type: 'volley', damageMult: 1.1, hits: 4 },
+  },
+  {
+    id: 'rain_of_arrows', kind: 'active', branch: 'precision', label: 'talent.rainOfArrows',
+    description: 'talent.rainOfArrows.desc', icon: 'bow', levelReq: 14, maxRank: 20, costPerRank: 2,
+    cooldown: 11, cooldownPerRank: 0.02, scalePerRank: 0.18,
+    effect: { type: 'volley', damageMult: 0.85, hits: 5 },
+  },
+  {
+    id: 'soul_drain', kind: 'active', branch: 'arcana', label: 'talent.soulDrain',
+    description: 'talent.soulDrain.desc', icon: 'tome', levelReq: 24, maxRank: 20, costPerRank: 3,
+    cooldown: 15, cooldownPerRank: 0.02, scalePerRank: 0.18,
+    effect: { type: 'drain', spellMult: 2.2, element: 'void' },
+  },
+  {
+    id: 'meteor', kind: 'active', branch: 'arcana', label: 'talent.meteor',
+    description: 'talent.meteor.desc', icon: 'shard', levelReq: 40, maxRank: 20, costPerRank: 4,
+    cooldown: 24, cooldownPerRank: 0.02, scalePerRank: 0.22,
+    effect: { type: 'nova', spellMult: 5.2, element: 'fire' },
+  },
+  {
+    id: 'stoneform', kind: 'active', branch: 'bulwark', label: 'talent.stoneform',
+    description: 'talent.stoneform.desc', icon: 'chest', levelReq: 34, maxRank: 15, costPerRank: 3,
+    cooldown: 40, cooldownPerRank: 0.02, scalePerRank: 0.1,
+    effect: { type: 'buff', stats: { armorPct: 0.7, thorns: 40, blockChance: 0.15 }, durationMs: 12000 },
+  },
+  {
+    id: 'war_cry', kind: 'active', branch: 'core', label: 'talent.warCry',
+    description: 'talent.warCry.desc', icon: 'helm', levelReq: 30, maxRank: 15, costPerRank: 3,
+    cooldown: 32, cooldownPerRank: 0.02, scalePerRank: 0.12,
+    effect: { type: 'buff', stats: { attackPct: 0.25, petPower: 0.4, goldFind: 0.3 }, durationMs: 12000 },
   },
   {
     id: 'mark_of_death', kind: 'active', branch: 'precision', label: 'talent.markOfDeath',

@@ -40,6 +40,48 @@ export function slotAccepts(slot: EquipSlot, baseSlot: BaseSlot): boolean {
 }
 
 // --------------------------------------------------------------------------
+// tiers
+// --------------------------------------------------------------------------
+/**
+ * The material an item is made of, read off its item level.
+ *
+ * Purely a name: the tier grants nothing the item level did not already grant,
+ * because a multiplier on top of the power curve would be a second growth
+ * curve, and this codebase has exactly one. What it buys is legibility - at
+ * level four thousand "Kuantum" says something that "ilvl 4213" does not, and
+ * a ladder of named materials is what makes a drop at the far end of the game
+ * still feel like it came from somewhere.
+ */
+export interface TierDef {
+  id: string;
+  label: string;
+  /** Item level this tier starts at. */
+  from: number;
+  color: string;
+}
+
+export const TIERS: TierDef[] = [
+  { id: 'crude',      label: 'tier.crude',      from: 1,    color: '#a0a8b4' },
+  { id: 'iron',       label: 'tier.iron',       from: 20,   color: '#8d99ad' },
+  { id: 'steel',      label: 'tier.steel',      from: 55,   color: '#7fa8c8' },
+  { id: 'silver',     label: 'tier.silver',     from: 110,  color: '#b9c8dd' },
+  { id: 'runic',      label: 'tier.runic',      from: 200,  color: '#6fc9b8' },
+  { id: 'aetheric',   label: 'tier.aetheric',   from: 380,  color: '#4fd8c6' },
+  { id: 'void',       label: 'tier.void',       from: 700,  color: '#9b6ef0' },
+  { id: 'starforged', label: 'tier.starforged', from: 1300, color: '#f0a13a' },
+  { id: 'quantum',    label: 'tier.quantum',    from: 2400, color: '#5ecbff' },
+  { id: 'primordial', label: 'tier.primordial', from: 4200, color: '#ff6fa8' },
+  { id: 'eternal',    label: 'tier.eternal',    from: 7000, color: '#ffe27a' },
+];
+
+/** The tier an item level falls into. Always returns one; the first covers 1+. */
+export function tierFor(ilvl: number): TierDef {
+  let found = TIERS[0];
+  for (const tier of TIERS) if (ilvl >= tier.from) found = tier;
+  return found;
+}
+
+// --------------------------------------------------------------------------
 // rarity
 // --------------------------------------------------------------------------
 export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const;
@@ -236,6 +278,35 @@ export const AFFIXES: AffixDef[] = [
     weight: 38, minIlvl: 5 },
   { id: 'of_learning', kind: 'suffix', stat: 'xpGain', label: 'affix.ofLearning', perLevel: 0.0028, flat: 0.025,
     weight: 42 },
+
+  // -- the long tail ------------------------------------------------------
+  // Rarer than the staples and deliberately lopsided: each one is worth
+  // building around rather than worth having. A drop pool where every roll is
+  // a small version of the same three stats is a pool where no drop is news.
+  { id: 'brutal', kind: 'prefix', stat: 'critDamage', label: 'affix.brutal', perLevel: 0.011, flat: 0.10,
+    weight: 26 },
+  { id: 'frenzied', kind: 'prefix', stat: 'attackSpeed', label: 'affix.frenzied', perLevel: 0.0026, flat: 0.022,
+    weight: 22, slots: ['weapon', 'gloves', 'boots'] },
+  { id: 'ravenous', kind: 'prefix', stat: 'lifesteal', label: 'affix.ravenous', perLevel: 0.0017, flat: 0.013,
+    weight: 18, slots: ['weapon', 'ring', 'amulet'] },
+  { id: 'sundering', kind: 'prefix', stat: 'armorPen', label: 'affix.sundering', perLevel: 0.0027, flat: 0.022,
+    weight: 20, slots: ['weapon', 'gloves'] },
+  { id: 'tempestuous', kind: 'prefix', stat: 'doubleStrike', label: 'affix.tempestuous', perLevel: 0.0022,
+    flat: 0.016, weight: 14, slots: ['weapon', 'gloves', 'ring'] },
+  { id: 'adamant', kind: 'prefix', stat: 'damageReduction', label: 'affix.adamant', perLevel: 0.0015,
+    flat: 0.013, weight: 20, slots: ['chest', 'helm', 'offhand', 'boots'] },
+  { id: 'of_the_titan', kind: 'suffix', stat: 'maxHpPct', label: 'affix.ofTheTitan', perLevel: 0.0034,
+    flat: 0.030, weight: 26 },
+  { id: 'of_ruin', kind: 'suffix', stat: 'attackPct', label: 'affix.ofRuin', perLevel: 0.0032, flat: 0.028,
+    weight: 26 },
+  { id: 'of_the_hoard', kind: 'suffix', stat: 'goldFind', label: 'affix.ofTheHoard', perLevel: 0.0048,
+    flat: 0.042, weight: 20 },
+  { id: 'of_the_pack', kind: 'suffix', stat: 'petPower', label: 'affix.ofThePack', perLevel: 0.0040,
+    flat: 0.035, weight: 16, slots: ['amulet', 'ring', 'boots'] },
+  { id: 'of_delving', kind: 'suffix', stat: 'dungeonYield', label: 'affix.ofDelving', perLevel: 0.0034,
+    flat: 0.030, weight: 14, slots: ['amulet', 'ring', 'helm'] },
+  { id: 'of_the_adept', kind: 'suffix', stat: 'skillPower', label: 'affix.ofTheAdept', perLevel: 0.0038,
+    flat: 0.032, weight: 22, slots: ['offhand', 'amulet', 'helm', 'ring'] },
 ];
 
 export const AFFIX_BY_ID: Record<string, AffixDef> = Object.fromEntries(AFFIXES.map((a) => [a.id, a]));

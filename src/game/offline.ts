@@ -16,7 +16,7 @@
 
 import { Rng } from '../core/rng';
 import { type Item, itemScore } from '../data/items';
-import { ZONE_BY_ID, ZONES, lootLevel } from '../data/zones';
+import { ZONES, lootLevel, zoneById} from '../data/zones';
 import { type CombatEvent, Simulation, TICK_MS } from './combat';
 import { rollItem } from './loot';
 import type { GameState } from './state';
@@ -121,7 +121,7 @@ export function applyOffline(state: GameState, now = Date.now()): OfflineReport 
       MAX_EXTRAPOLATED_ITEMS,
       Math.floor(sampleItems.length * factor),
     );
-    const zone = ZONE_BY_ID[state.progress.zone] ?? ZONES[0];
+    const zone = zoneById(state.progress.zone) ?? ZONES[0];
     const ilvl = lootLevel(zone, state.progress.stage);
     const ctx = { rng, nextUid: makeUidFactory(state) };
     for (let i = 0; i < extraItemCount; i++) {

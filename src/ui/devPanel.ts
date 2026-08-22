@@ -159,6 +159,10 @@ export class DevPanel {
         h('span', { class: 'num' }, value));
 
     replace(this.readout,
+      // Game time first: at a thousand times speed the whole point is watching
+      // days go by, and a speed multiplier means nothing without the clock it
+      // is multiplying.
+      stat(t('dev.playtime'), fmtDuration(this.game.state.playtimeMs), 'wide'),
       stat(t('dev.tps'), String(tel.ticksPerSecond), tel.throttled ? 'warn' : ''),
       stat(t('dev.fps'), String(tel.fps)),
       stat(t('dev.kpm'), fmt(tel.killsPerMinute, 0)),

@@ -38,7 +38,15 @@ export const UNARMED = { attack: 3, swing: 2.0 };
  * the simulation silently stops producing kills. Capping far below that keeps
  * every number in the game comfortably finite forever.
  */
-export const MAX_LEVEL = 500;
+/**
+ * The ceiling.
+ *
+ * Ten thousand rather than five hundred. The old cap was not a design choice -
+ * it was the point at which the old power curve overflowed float64. With the
+ * curve eased above its knee the numbers stay finite for thousands more
+ * levels, and the endless chapters give those levels somewhere to be spent.
+ */
+export const MAX_LEVEL = 9999;
 
 /**
  * XP required to go from `level` to `level + 1`.
