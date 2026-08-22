@@ -8,12 +8,30 @@ import {
 import { STAT_META, type StatKey, statEntries } from '../data/stats';
 import { affixLines, itemName } from '../game/naming';
 import { t, tKey } from '../i18n';
-import { icon } from '../render/assets';
-import { assetUrl } from '../render/assets';
+import { assetUrl, icon, sprite } from '../render/assets';
+import { FRAME_COUNT } from '../render/anim';
 import { type Attrs, append, h, pixelImg } from './dom';
 
 export function iconUrl(name: string): string {
   return assetUrl(icon(name));
+}
+
+/**
+ * A creature's face, cut out of its animation strip.
+ *
+ * Every creature ships as one 22-frame row, so showing a portrait is a matter
+ * of framing the first cell rather than of shipping a second image per
+ * creature. Kept as a background rather than an `<img>` because that is what
+ * lets the frame be cropped without a canvas.
+ */
+export function spriteFace(spriteId: string, size = 48): HTMLElement {
+  const url = assetUrl(sprite(spriteId));
+  return h('span', {
+    class: 'sprite-face',
+    style: `width:${size}px;height:${size}px;`
+      + `background-image:url(${url});`
+      + `background-size:${size * FRAME_COUNT}px ${size}px`,
+  });
 }
 
 export function itemIcon(item: Item): string {

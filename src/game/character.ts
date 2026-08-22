@@ -9,6 +9,8 @@
 
 import { clamp } from '../core/format';
 import { powerCurve } from '../data/zones';
+import { researchStats } from './research';
+import { petStats } from './pets';
 import {
   BASE_BY_ID, type BuildTag, type EquipSlot, type Item, SET_BY_ID, itemStats, weaponSwing,
 } from '../data/items';
@@ -263,6 +265,11 @@ export function deriveStats(state: GameState, buffs: BuffInstance[] = [], now = 
   addStats(sourced, setStats(state.equipment, state.hero.level));
   addStats(sourced, forgeStats(state.forge));
   addStats(sourced, ascensionStats(state.ascension.bonuses));
+  // Research first, then pets: research carries `petPower`, and a companion
+  // has to be multiplied by the bonus that is meant to multiply it.
+  const research = researchStats(state);
+  addStats(sourced, research);
+  addStats(sourced, petStats(state, research.petPower));
   for (const buff of buffs) {
     if (buff.expiresAt > now) addStats(sourced, buff.stats);
   }

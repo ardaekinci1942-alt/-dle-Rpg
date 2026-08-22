@@ -12,6 +12,8 @@ import { EQUIP_SLOTS, type EquipSlot, type Item, type Rarity } from '../data/ite
 import type { ActiveQuest } from './quests';
 import type { Stats } from '../data/stats';
 import { ZONES } from '../data/zones';
+import { RESEARCH_BY_ID } from '../data/research';
+import { PET_BY_ID, PET_SLOTS } from '../data/pets';
 
 /**
  * A temporary stat grant.
@@ -121,6 +123,43 @@ export interface Materials {
   essence: number;
 }
 
+/** Research: what has been finished, and what is currently running. */
+export interface ResearchState {
+  levels: Record<string, number>;
+  /**
+   * The node under way, if any. `endsAt` is measured against `playtimeMs` -
+   * the save's own clock - so a queue advances while the game runs, survives a
+   * reload, catches up offline, and cannot be cheated by closing the app.
+   */
+  active: { id: string; startedAt: number; endsAt: number } | null;
+}
+
+/** One companion the player owns. */
+export interface OwnedPet {
+  level: number;
+  /** Duplicates banked toward the next level. */
+  shards: number;
+}
+
+export interface PetState {
+  owned: Record<string, OwnedPet>;
+  /** Pet ids in the three ride-along slots; null is an empty slot. */
+  equipped: (string | null)[];
+  /** Hatchery level: raises the odds of the summon table. */
+  summonLevel: number;
+  /** Summons banked toward the next hatchery level. */
+  summonProgress: number;
+}
+
+export interface DungeonState {
+  /** Keys left today, per dungeon id. */
+  keys: Record<string, number>;
+  /** The dungeon day the keys were last handed out on. */
+  day: number;
+  /** Lifetime clears, per dungeon id. */
+  clears: Record<string, number>;
+}
+
 export interface AscensionState {
   count: number;
   /** Spendable aether earned from past runs. */
@@ -146,6 +185,10 @@ export interface GameState {
   inventory: Item[];
   gold: number;
   shards: number;
+  /** Premium currency: dungeon payouts, and the only way to skip a wait. */
+  gems: number;
+  /** Unhatched companion eggs. */
+  eggs: number;
   materials: Materials;
   /** Permanent smithy upgrade levels, keyed by upgrade id. */
   forge: Record<string, number>;
@@ -159,6 +202,9 @@ export interface GameState {
   settings: SettingsState;
   lifetime: LifetimeStats;
   ascension: AscensionState;
+  research: ResearchState;
+  pets: PetState;
+  dungeons: DungeonState;
 }
 
 export const INVENTORY_CAP = 120;
@@ -203,6 +249,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
     inventory: [],
     gold: 25,
     shards: 0,
+    gems: 0,
+    eggs: 3,
     materials: { dust: 0, essence: 0 },
     forge: {},
 
@@ -243,6 +291,9 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
       deaths: 0, bestItemScore: 0, bestItemUid: null,
     },
     ascension: { count: 0, points: 0, bonuses: {} },
+    research: { levels: {}, active: null },
+    pets: { owned: {}, equipped: [null, null, null], summonLevel: 1, summonProgress: 0 },
+    dungeons: { keys: {}, day: 0, clears: {} },
   };
 }
 
@@ -305,6 +356,24 @@ export function migrate(raw: unknown): GameState | null {
       ...(data.ascension ?? {}),
       bonuses: { ...(data.ascension?.bonuses ?? {}) },
     },
+    research: {
+      levels: { ...(data.research?.levels ?? {}) },
+      active: data.research?.active ?? null,
+    },
+    pets: {
+      ...fresh.pets,
+      ...(data.pets ?? {}),
+      owned: { ...(data.pets?.owned ?? {}) },
+      // Always exactly three slots, however many a save from another build had.
+      equipped: Array.from({ length: PET_SLOTS },
+        (_, i) => data.pets?.equipped?.[i] ?? null),
+    },
+    dungeons: {
+      ...fresh.dungeons,
+      ...(data.dungeons ?? {}),
+      keys: { ...(data.dungeons?.keys ?? {}) },
+      clears: { ...(data.dungeons?.clears ?? {}) },
+    },
   };
 
   for (const slot of EQUIP_SLOTS) state.equipment[slot] = migrateItem(state.equipment[slot]);
@@ -326,6 +395,14 @@ export function migrate(raw: unknown): GameState | null {
   }
   state.hero.level = Math.max(1, Math.floor(state.hero.level));
   state.gold = Math.max(0, state.gold);
+  state.gems = Math.max(0, state.gems ?? 0);
+  state.eggs = Math.max(0, state.eggs ?? 0);
+  // A research node that no longer exists must not leave the queue jammed.
+  if (state.research.active && !RESEARCH_BY_ID[state.research.active.id]) {
+    state.research.active = null;
+  }
+  state.pets.equipped = state.pets.equipped.map((id) =>
+    id && PET_BY_ID[id] ? id : null);
   state.itemCounter = Math.max(state.itemCounter ?? 0, state.inventory.length);
   return state;
 }

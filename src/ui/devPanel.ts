@@ -55,6 +55,9 @@ export class DevPanel {
   constructor(game: Game) {
     this.game = game;
 
+    // Lives in the top bar, not floating over the corner: the corner is where
+    // the battle screen keeps Travel, and a button parked on top of another
+    // button reads as the panel refusing to open.
     this.launcher = h('button', {
       class: 'dev-launcher',
       title: t('dev.title'),
@@ -258,6 +261,10 @@ export class DevPanel {
           this.act(`+200 ${t('mat.essence')}`, () => dev.addMaterials(state, 0, 200)),
           this.act(`+50 ${t('ui.shards')}`, () => dev.addShards(state, 50)),
         ),
+        h('div', { class: 'btn-row stretch', style: 'margin-top:6px' },
+          this.act(`+500 ${t('mat.gems')}`, () => dev.addGems(state, 500)),
+          this.act(`+50 ${t('mat.eggs')}`, () => dev.addEggs(state, 50)),
+        ),
       ),
 
       this.group(t('dev.forge'),
@@ -368,15 +375,30 @@ export class DevPanel {
           this.act(t('dev.finishQuests'), () => dev.finishQuests(game.state)),
         ),
       ),
+
+      this.group(t('dev.systems'),
+        h('div', { class: 'btn-row stretch' },
+          this.act(t('dev.refillKeys'), () => dev.refillKeys(game.state)),
+          this.act(t('dev.finishResearch'), () => dev.finishResearch(game.state)),
+        ),
+        h('div', { class: 'btn-row stretch', style: 'margin-top:6px' },
+          this.act(`${t('dev.research')} +1`, () => dev.addResearch(game.state, 1)),
+          this.act(`${t('dev.hatch')} ×10`, () => dev.hatch(game.sim, 10)),
+        ),
+      ),
     );
   }
 }
 
-/** Creates the panel and attaches it to the document. */
+/**
+ * Creates the panel and attaches the drawer to the document.
+ *
+ * The launcher is handed back rather than placed: the shell puts it in the top
+ * bar, which is the one strip of the screen that has no game controls on it.
+ */
 export function mountDevPanel(game: Game): DevPanel {
   const panel = new DevPanel(game);
   document.body.appendChild(panel.el);
-  document.body.appendChild(panel.launcher);
   panel.setEnabled(game.state.settings.devMode);
   return panel;
 }

@@ -8,17 +8,30 @@ import {
 import { STAT_META, type StatKey } from '../../data/stats';
 import type { Game } from '../../game/game';
 import { t, tKey } from '../../i18n';
+import type { ResearchBranch } from '../../data/research';
+import { petsPanel } from './pets';
+import { researchPanel } from './research';
 import { h, pixelImg, replace } from '../dom';
 import { confirmModal, iconUrl, toast } from '../components';
 
 /** Gold charged to refund every spent point; scales with character level. */
 const RESET_COST = (level: number) => Math.round(250 * Math.pow(1.08, level));
 
+/**
+ * Three tracks behind one tab: the talent tree, the companions and the
+ * research tree. They are grouped because they answer the same question - what
+ * to do with progress that is not gear - and because a phone cannot carry nine
+ * tab targets without them becoming guesses.
+ */
+type Track = 'talents' | 'pets' | 'research';
+
 export class TalentsScreen {
   readonly el: HTMLElement;
   private body: HTMLElement;
   private game: Game;
   private branch: Branch = 'fury';
+  private track: Track = 'talents';
+  private resBranch: ResearchBranch | null = null;
 
   constructor(game: Game) {
     this.game = game;
@@ -31,13 +44,35 @@ export class TalentsScreen {
     this.update();
   }
 
+  private tracks(): HTMLElement {
+    return h('div', { class: 'chips branch-tabs' },
+      ...(['talents', 'pets', 'research'] as Track[]).map((track) =>
+        h('button', {
+          class: `chip ${this.track === track ? 'active' : ''}`,
+          onclick: () => { this.track = track; this.update(); },
+        }, t(`track.${track}` as never))));
+  }
+
   update(): void {
     if (!this.el.classList.contains('active')) return;
+
+    if (this.track === 'pets') {
+      replace(this.body, this.tracks(), ...petsPanel(this.game, () => this.update()));
+      return;
+    }
+    if (this.track === 'research') {
+      replace(this.body, this.tracks(),
+        ...researchPanel(this.game, this.resBranch,
+          (b) => { this.resBranch = b; }, () => this.update()));
+      return;
+    }
+
     const state = this.game.state;
     const points = state.hero.talentPoints;
     const resetCost = RESET_COST(state.hero.level);
 
     replace(this.body,
+      this.tracks(),
       h('div', { class: 'panel tight center' },
         h('div', { class: points > 0 ? 'value' : 'dim' },
           points > 0 ? t('talents.points', { points }) : t('talents.noPoints')),

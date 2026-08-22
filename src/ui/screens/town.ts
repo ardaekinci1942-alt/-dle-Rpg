@@ -22,11 +22,12 @@ import {
   buyUpgrade, enhance, enhanceCosts, forgeLevel, reforge, reforgePrice, salvageBelow,
 } from '../../game/smithy';
 import { claimQuest, questComplete, questProgress, questReward } from '../../game/quests';
+import { dungeonsPanel } from './dungeons';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
 import { iconUrl, itemDetail, itemRow, openModal, toast } from '../components';
 
-type Panel = 'shop' | 'smithy' | 'quests';
+type Panel = 'shop' | 'smithy' | 'quests' | 'dungeons';
 
 export class TownScreen {
   readonly el: HTMLElement;
@@ -66,7 +67,7 @@ export class TownScreen {
 
     replace(this.body,
       h('div', { class: 'chips branch-tabs' },
-        ...(['quests', 'smithy', 'shop'] as Panel[]).map((panel) =>
+        ...(['quests', 'smithy', 'shop', 'dungeons'] as Panel[]).map((panel) =>
           h('button', {
             class: `chip ${this.panel === panel ? 'active' : ''}`,
             onclick: () => { this.panel = panel; this.update(); },
@@ -74,6 +75,7 @@ export class TownScreen {
       ),
       ...(this.panel === 'shop' ? this.shopPanel()
         : this.panel === 'smithy' ? this.smithyPanel()
+        : this.panel === 'dungeons' ? dungeonsPanel(this.game, () => this.update())
         : this.questPanel()),
     );
   }

@@ -50,7 +50,7 @@ const DEATHS_BEFORE_RETREAT = 2;
  * armour drives mitigation to 100% by the mid game and every hit on both sides
  * floors at 1 damage.
  */
-const ARMOR_K = 34;
+export const ARMOR_K = 34;
 
 /** Largest pack the stage can hold; the renderer draws up to this many. */
 export const MAX_PACK = 3;
@@ -112,6 +112,20 @@ export interface EnemyInstance {
   dotMs: number;
   /** Slot in the pack, 0 = front. Used by the renderer for placement. */
   slot: number;
+}
+
+/**
+ * Damage after armour.
+ *
+ * Module level and exported on purpose: anything in the game that resolves a
+ * fight - the live simulation, the balance tool, a dungeon run - has to use
+ * this exact curve, or the numbers a player is shown in one place stop
+ * predicting what happens in another.
+ */
+export function mitigate(damage: number, armor: number, level: number, pierce = 0): number {
+  const effective = armor * (1 - clamp(pierce, 0, 0.95));
+  const reduction = effective / (effective + ARMOR_K * powerCurve(Math.max(1, level)));
+  return Math.max(1, damage * (1 - reduction));
 }
 
 export type DamageFlavor =
@@ -379,12 +393,6 @@ export class Simulation {
   }
 
   // -- attacks -----------------------------------------------------------
-  private mitigate(damage: number, armor: number, level: number, pierce = 0): number {
-    const effective = armor * (1 - clamp(pierce, 0, 0.95));
-    const reduction = effective / (effective + ARMOR_K * powerCurve(Math.max(1, level)));
-    return Math.max(1, damage * (1 - reduction));
-  }
-
   private heroAttack(d: Derived, events: CombatEvent[]): void {
     this.swing(d, events, false);
     // A double strike is a second full swing, which is why attack speed and
@@ -407,7 +415,7 @@ export class Simulation {
     let damage = d.attack * this.rng.range(0.9, 1.12);
     if (crit) damage *= d.critDamage;
     if (target.boss) damage *= 1 + d.bossDamage;
-    damage = this.mitigate(damage, target.armor, target.level, d.armorPen);
+    damage = mitigate(damage, target.armor, target.level, d.armorPen);
 
     const flavor: DamageFlavor = crit ? 'crit' : isDouble ? 'double' : 'hit';
     this.hit(target, damage, d, events, flavor);
@@ -432,11 +440,11 @@ export class Simulation {
     if (d.coldDamage > 0) {
       target.ailments.chill = clamp(0.10 + d.coldDamage / (d.attack + 1) * 0.4, 0, 0.45);
       target.ailments.chillMs = AILMENT_MS;
-      this.hit(target, this.mitigate(d.coldDamage, target.armor, target.level, d.armorPen),
+      this.hit(target, mitigate(d.coldDamage, target.armor, target.level, d.armorPen),
                d, events, 'frost');
     }
     if (d.lightningDamage > 0) {
-      const arc = this.mitigate(d.lightningDamage * 0.7, target.armor, target.level, d.armorPen);
+      const arc = mitigate(d.lightningDamage * 0.7, target.armor, target.level, d.armorPen);
       for (const other of [...this.enemies]) {
         if (other === target || other.hp <= 0) continue;
         this.hit(other, arc, d, events, 'shock');
@@ -481,7 +489,7 @@ export class Simulation {
     for (const [index, enemy] of [...this.enemies].entries()) {
       if (enemy.hp <= 0) continue;
       const scaled = damage * (index === 0 ? 1 : falloff);
-      this.hit(enemy, this.mitigate(scaled, enemy.armor, enemy.level, pierce), d, events, flavor);
+      this.hit(enemy, mitigate(scaled, enemy.armor, enemy.level, pierce), d, events, flavor);
     }
   }
 
@@ -495,7 +503,7 @@ export class Simulation {
     const blocked = this.rng.chance(d.blockChance);
 
     let damage = enemy.attack * this.rng.range(0.9, 1.12);
-    damage = this.mitigate(damage, d.armor, this.state.hero.level, enemy.armorPierce);
+    damage = mitigate(damage, d.armor, this.state.hero.level, enemy.armorPierce);
     damage *= 1 - d.damageReduction;
     if (blocked) damage *= 0.45;
 
@@ -539,7 +547,7 @@ export class Simulation {
       case 'strike': {
         const target = this.enemies[0];
         if (!target) return;
-        const damage = this.mitigate(d.attack * effect.damageMult * scale,
+        const damage = mitigate(d.attack * effect.damageMult * scale,
                                      target.armor, target.level, d.armorPen);
         events.push({ t: 'skill', id, damage: Math.round(damage), heal: 0 });
         this.hit(target, damage, d, events, 'crit');
@@ -673,6 +681,21 @@ export class Simulation {
       }
     }
     if (!this.enemies.length) this.travelTimer = TRAVEL_MS;
+  }
+
+  /**
+   * Runs one roll against the save's seeded generator and banks the new state.
+   *
+   * The generator stays private - it is the thing that makes a run
+   * reproducible, and a caller that could reach in and draw from it out of
+   * band would break offline catch-up agreeing with what happened live. This
+   * is the seam anything outside combat uses to roll: hand it a function, get
+   * the result, and the seed advances exactly once.
+   */
+  roll<T>(fn: (rng: Rng) => T): T {
+    const result = fn(this.rng);
+    this.persistRng();
+    return result;
   }
 
   travelTo(zoneId: string, events: CombatEvent[] = []): boolean {

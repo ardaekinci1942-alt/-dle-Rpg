@@ -124,6 +124,17 @@ painters. `Pose` is the whole rig: a limb is an endpoint swung about a joint.
 The runtime clip table in `src/render/anim.ts` must match `CLIPS` in
 `tools/art/forge.py`; a test reads the manifest and fails if they drift.
 
+**Research runs on the save's clock.** `state.playtimeMs`, never wall time. It
+is the only clock that survives a reload, advances at exactly the rate the
+simulation does, catches up offline, and cannot be cheated by closing the app -
+and it is why the developer panel's speed control accelerates a research queue
+along with everything else. Buff timers work the same way for the same reason.
+
+**A dungeon run is computed, not rolled.** `forecast()` answers "does this build
+clear it" with the same armour curve and attack interval the live fight uses, so
+the card can promise an outcome and be telling the truth, and a daily cannot be
+re-rolled until the dice agree. A key is only spent on a clear.
+
 **Fights are packs.** Up to `MAX_PACK` enemies at once. The hero focuses the
 front one; cleaves, lightning arcs and thorns reach the rest. Packs are what
 keep the kill counter moving at an idle game's rate, and what gives area

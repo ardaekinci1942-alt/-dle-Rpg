@@ -15,14 +15,26 @@ import { Rng, freshSeed } from '../core/rng';
 import { EQUIP_SLOTS, type EquipSlot, type Rarity } from '../data/items';
 import { FORGE_UPGRADES } from '../data/upgrades';
 import { ZONES, zoneIndex } from '../data/zones';
+import { DUNGEONS } from '../data/dungeons';
+import { RESEARCH } from '../data/research';
+import { settleResearch } from './research';
+import { summonPet } from './pets';
 import type { Simulation } from './combat';
 import { xpToNext } from './character';
 import { rollItem } from './loot';
 import { refillQuests } from './quests';
 import { INVENTORY_CAP, type GameState, makeUidFactory } from './state';
 
-function lootContext(state: GameState) {
-  return { rng: new Rng(freshSeed()), nextUid: makeUidFactory(state) };
+/**
+ * A loot context for the cheats.
+ *
+ * Fresh randomness by default - a cheat that handed out the same sword every
+ * time would be testing one sword - but seedable, because a test that asserts
+ * something about geared characters has to be able to gear them the same way
+ * twice.
+ */
+function lootContext(state: GameState, rng?: Rng) {
+  return { rng: rng ?? new Rng(freshSeed()), nextUid: makeUidFactory(state) };
 }
 
 export function addGold(state: GameState, amount: number): void {
@@ -32,6 +44,34 @@ export function addGold(state: GameState, amount: number): void {
 
 export function addShards(state: GameState, amount: number): void {
   state.shards = Math.max(0, state.shards + amount);
+}
+
+export function addGems(state: GameState, amount: number): void {
+  state.gems = Math.max(0, state.gems + amount);
+}
+
+export function addEggs(state: GameState, amount: number): void {
+  state.eggs = Math.max(0, state.eggs + amount);
+}
+
+/** Refills every dungeon key, without waiting for the daily reset. */
+export function refillKeys(state: GameState): void {
+  for (const def of DUNGEONS) state.dungeons.keys[def.id] = def.keys;
+}
+
+/** Finishes whatever research is running, and takes no payment for it. */
+export function finishResearch(state: GameState): boolean {
+  if (!state.research.active) return false;
+  state.research.active = { ...state.research.active, endsAt: state.playtimeMs };
+  return settleResearch(state) !== null;
+}
+
+/** Raises every research node by `count` ranks, ignoring time and gold. */
+export function addResearch(state: GameState, count: number): void {
+  for (const node of RESEARCH) {
+    state.research.levels[node.id] =
+      Math.min(node.maxLevel, (state.research.levels[node.id] ?? 0) + count);
+  }
 }
 
 export function addMaterials(state: GameState, dust: number, essence: number): void {
@@ -73,8 +113,8 @@ export function jumpToZone(sim: Simulation, zoneId: string, stage = 1): boolean 
 }
 
 /** Drops `count` items at the current zone's item level. */
-export function spawnItems(state: GameState, count: number, rarity?: Rarity): void {
-  const ctx = lootContext(state);
+export function spawnItems(state: GameState, count: number, rarity?: Rarity, rng?: Rng): void {
+  const ctx = lootContext(state, rng);
   const ilvl = Math.max(1, state.hero.level);
   for (let i = 0; i < count; i++) {
     if (state.inventory.length >= INVENTORY_CAP) break;
@@ -96,8 +136,8 @@ const BASE_FOR_SLOT: Record<EquipSlot, string> = {
 };
 
 /** Fills every equipment slot with a fresh item of the given rarity. */
-export function gearUp(state: GameState, rarity: Rarity, weapon?: string): void {
-  const ctx = lootContext(state);
+export function gearUp(state: GameState, rarity: Rarity, weapon?: string, rng?: Rng): void {
+  const ctx = lootContext(state, rng);
   const ilvl = Math.max(1, state.hero.level);
   for (const slot of EQUIP_SLOTS) {
     const base = slot === 'weapon' ? weapon ?? BASE_FOR_SLOT.weapon : BASE_FOR_SLOT[slot];
@@ -131,4 +171,11 @@ export function clearPack(sim: Simulation): void {
 
 export function healFull(sim: Simulation): void {
   sim.state.hero.hp = sim.derived.maxHp;
+}
+
+/** Hatches `count` eggs, granting them first so the roll always has one. */
+export function hatch(sim: Simulation, count: number): void {
+  addEggs(sim.state, count);
+  for (let i = 0; i < count; i++) sim.roll((rng) => summonPet(sim.state, rng));
+  sim.invalidate();
 }

@@ -50,6 +50,14 @@ export const STAT_KEYS = [
   'goldFind',
   'magicFind',
   'xpGain',
+  // -- yields --------------------------------------------------------------
+  // Not combat stats: these scale what a *system* pays out rather than what a
+  // swing does. They live in the same record because that record is how every
+  // bonus in the game aggregates, and a second parallel one would need its own
+  // copy of every source that feeds it.
+  'petPower',
+  'dungeonYield',
+  'aetherGain',
 ] as const;
 
 export type StatKey = (typeof STAT_KEYS)[number];
@@ -121,6 +129,9 @@ export const STAT_META: Record<StatKey, StatMeta> = {
   goldFind: { key: 'goldFind', label: 'stat.goldFind', format: 'percent', primary: false, higherIsBetter: true },
   magicFind: { key: 'magicFind', label: 'stat.magicFind', format: 'percent', primary: false, higherIsBetter: true },
   xpGain: { key: 'xpGain', label: 'stat.xpGain', format: 'percent', primary: false, higherIsBetter: true },
+  petPower: { key: 'petPower', label: 'stat.petPower', format: 'percent', primary: false, higherIsBetter: true },
+  dungeonYield: { key: 'dungeonYield', label: 'stat.dungeonYield', format: 'percent', primary: false, higherIsBetter: true },
+  aetherGain: { key: 'aetherGain', label: 'stat.aetherGain', format: 'percent', primary: false, higherIsBetter: true },
 };
 
 export function emptyStats(): Stats {

@@ -54,6 +54,15 @@ const SAVE = () => {
     settings: { lang: 'tr', sfx: true, music: true, autoSell: 'common', autoEquip: true,
                 autoTravel: true, reducedMotion: false, showDamageNumbers: true,
                 showRewardText: true, devMode: true },
+    gems: 640, eggs: 26,
+    research: { levels: { assay: 3, appraisal: 1, drills: 4, footwork: 2, bulwark: 2,
+                          focus_lens: 2, scholarship: 3 }, active: null },
+    pets: { owned: { slimeling: { level: 9, shards: 1 }, pup_wolf: { level: 5, shards: 2 },
+                     cave_bat: { level: 4, shards: 0 }, ember_imp: { level: 3, shards: 1 },
+                     frost_cub: { level: 2, shards: 0 } },
+            equipped: ['pup_wolf', 'frost_cub', 'slimeling'],
+            summonLevel: 7, summonProgress: 5 },
+    dungeons: { keys: {}, day: 0, clears: {} },
     lifetime: { totalGold: 940000, totalXp: 5200000, itemsFound: 812, itemsSold: 640,
                 deaths: 71, bestItemScore: 99000, bestItemUid: 'e7' },
     ascension: { count: 1, points: 6, bonuses: { aether_might: 3, aether_greed: 2 } },
@@ -95,7 +104,8 @@ async function tap(page, locator) {
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
   const page = await browser.newPage({ viewport: { width: 1180, height: 700 } });
   const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('pageerror', (e) => { errors.push('pageerror: ' + e.message); console.log('PAGEERROR', e.message); });
+  page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text()); });
 
   // Seed before any page script runs. Writing after load and reloading races
   // the outgoing page's pagehide handler, which persists its own state instead.
@@ -134,6 +144,26 @@ async function tap(page, locator) {
   await page.screenshot({ path: `${OUT}/23-item-detail.png` });
   const closeDetail = page.locator('.modal-head .btn.ghost');
   if (await closeDetail.count()) await closeDetail.first().click();
+
+  // -- the systems behind the talent and town tabs -------------------------
+  for (const [tab, index, name] of [
+    ['talents', 1, '60-pets'], ['talents', 2, '61-research'], ['town', 3, '62-dungeons'],
+  ]) {
+    await dismiss(page);
+    await page.locator(`.tab[data-tab="${tab}"]`).click();
+    await page.waitForTimeout(500);
+    await tap(page, page.locator('.screen.active .chips.branch-tabs').first().locator('.chip').nth(index));
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${OUT}/${name}.png` });
+  }
+  // one level into a research branch
+  await page.locator('.tab[data-tab="talents"]').click();
+  await page.waitForTimeout(400);
+  await tap(page, page.locator('.screen.active .chips.branch-tabs').first().locator('.chip').nth(2));
+  await page.waitForTimeout(400);
+  await tap(page, page.locator('.screen.active .res-branch').nth(1));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/63-research-branch.png` });
 
   // -- developer panel ----------------------------------------------------
   await dismiss(page);

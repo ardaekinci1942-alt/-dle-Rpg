@@ -79,12 +79,13 @@ export class App {
       ),
     );
 
+    // Before the first `renderTop`, which puts the panel's launcher in the bar.
+    // The drawer itself lives on `document.body`, not inside the shell: it
+    // covers the whole game, and nesting it in the screen stack would clip it.
+    this.dev = mountDevPanel(game);
+
     this.buildTabs();
     this.renderTop();
-
-    // The panel lives on `document.body`, not inside the shell: it is a drawer
-    // over the whole game, and nesting it in the screen stack would clip it.
-    this.dev = mountDevPanel(game);
 
     game.emitter.on('changed', () => {
       this.renderTop();
@@ -170,6 +171,14 @@ export class App {
         ),
       ),
       h('div', { class: 'spacer' }),
+      state.gems > 0
+        ? h('div', { class: 'currency gems', title: tKey('mat.gems') },
+            pixelImg(iconUrl('ring'), ''), fmt(state.gems, 0))
+        : null,
+      state.eggs > 0
+        ? h('div', { class: 'currency eggs', title: tKey('mat.eggs') },
+            pixelImg(iconUrl('lootbox'), ''), fmt(state.eggs, 0))
+        : null,
       state.materials.dust > 0
         ? h('div', { class: 'currency dust', title: tKey('mat.dust') },
             pixelImg(iconUrl('mace'), ''), fmt(state.materials.dust, 0))
@@ -180,6 +189,7 @@ export class App {
         : null,
       h('div', { class: 'currency gold' },
         pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0)),
+      this.dev.launcher,
     );
   }
 }

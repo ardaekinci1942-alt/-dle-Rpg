@@ -20,6 +20,8 @@ import { type CombatEvent, Simulation, TICK_MS } from './combat';
 import { type OfflineReport, applyOffline } from './offline';
 import { refreshShop, shopNeedsRefresh } from './shop';
 import { refillQuests } from './quests';
+import { settleResearch } from './research';
+import { refreshKeys } from './dungeons';
 import { BEAT_BY_ZONE, EPILOGUE, PROLOGUE, type StoryBeat } from '../data/story';
 import { isRunComplete } from '../data/zones';
 import { type GameState, type Language, SAVE_KEY, createState, migrate } from './state';
@@ -142,6 +144,10 @@ export class Game {
 
     if (shopNeedsRefresh(this.state, now)) refreshShop(this.state, now);
     refillQuests(this.state);
+    // Offline replays the same ticks, so playtime has already advanced past
+    // whatever was running; settle it before the player sees the screen.
+    settleResearch(this.state);
+    refreshKeys(this.state, now);
     if (report) this.emitter.emit('offline', report);
     this.emitter.emit('changed', undefined);
     return report;
@@ -206,6 +212,14 @@ export class Game {
       this.emitter.emit('changed', undefined);
     }
     if (refillQuests(this.state)) this.emitter.emit('changed', undefined);
+    // Research runs on the save's own clock, so it is settled here rather than
+    // on a timer: at a thousand times speed a node finishes a thousand times
+    // sooner, which is exactly what the speed control is for.
+    if (settleResearch(this.state)) {
+      this.sim.invalidate();
+      this.emitter.emit('changed', undefined);
+    }
+    if (refreshKeys(this.state, now)) this.emitter.emit('changed', undefined);
 
     const beat = this.pendingBeat();
     if (beat) {

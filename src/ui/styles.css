@@ -863,6 +863,8 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .mats img { width: 17px; height: 17px; }
 
 .currency.dust { color: #e7cba0; }
+.currency.gems { color: #ff9ec6; }
+.currency.eggs { color: #ffe08a; }
 .currency.essence { color: #7bf0e4; }
 
 .quest { display: flex; flex-direction: column; gap: 8px; }
@@ -908,21 +910,17 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
    Sits under the modal layer: a story card or a confirm still takes priority.
    ========================================================================== */
 .dev-launcher {
-  position: fixed;
-  right: 12px;
-  bottom: calc(74px + var(--safe-bottom));
-  width: 40px; height: 40px;
+  width: 32px; height: 32px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
-  font-size: 17px; line-height: 1;
+  font-size: 15px; line-height: 1;
   border-radius: 50%;
   background: var(--gold);
   border: var(--ink-w) solid var(--line);
   color: #3a2a05;
   cursor: pointer;
-  box-shadow: var(--drop);
-  z-index: 34;
 }
-.dev-launcher:hover { filter: brightness(1.2); }
+.dev-launcher:hover { filter: brightness(1.12); }
+.dev-launcher:active { transform: translateY(1px); }
 .dev-launcher.hidden, .dev-launcher.stowed { display: none; }
 
 .dev-panel {
@@ -1009,6 +1007,126 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .dev-foot .btn { flex: 0 0 auto; font-size: 11px; padding: 4px 8px; min-height: 24px; }
 .warn { color: #b06a06; }
 
-@media (min-width: 900px) {
-  .dev-launcher { bottom: 16px; }
+
+
+/* ==========================================================================
+   companions, research and dungeons
+   ========================================================================== */
+.sprite-face {
+  display: block;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+}
+
+/* -- pets ----------------------------------------------------------------- */
+.pet-bench { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pet-slot {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 7px 4px 5px;
+  border-radius: var(--radius-sm);
+  border: var(--ink-w) solid var(--line);
+  background: var(--slot, var(--panel-3));
+  box-shadow: var(--drop);
+  min-height: 92px;
+}
+.pet-slot.empty { background: var(--panel-3); border-style: dashed; box-shadow: none; }
+.pet-slot .lv {
+  font-size: 11.5px; font-weight: 800; color: #fff;
+  -webkit-text-stroke: 2px var(--line); paint-order: stroke fill;
+}
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.pet-card {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 4px 6px;
+  border-radius: var(--radius-sm);
+  border: var(--ink-w) solid var(--line);
+  background: var(--slot, var(--panel-3));
+  box-shadow: var(--drop);
+  text-align: center;
+}
+.pet-card.locked { background: var(--panel-3); filter: grayscale(1) opacity(0.55); }
+.pet-card .nm { font-size: 11px; font-weight: 800; color: #1d2130; }
+.pet-card.on { outline: 3px solid var(--heal); outline-offset: 1px; }
+
+/* -- odds table ----------------------------------------------------------- */
+.odds { display: flex; flex-direction: column; gap: 4px; }
+.odds .odd {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 5px 11px; border-radius: 999px;
+  border: var(--ink-w) solid var(--line);
+  background: var(--slot, var(--panel-3));
+  color: #1d2130;
+  font-size: 12.5px; font-weight: 800;
+}
+
+/* -- research ------------------------------------------------------------- */
+.res-branches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+.res-branch {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 0 0 9px;
+  border-radius: var(--radius);
+  border: var(--ink-w) solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--drop);
+  overflow: hidden;
+}
+.res-branch .head {
+  width: 100%; padding: 6px 8px;
+  background: var(--slate); color: #fff;
+  font-size: 12px; font-weight: 800; text-align: center;
+}
+.res-branch.on .head { background: var(--blue); }
+.res-branch .pct { font-size: 17px; font-weight: 800; }
+.res-branch img { width: 40px; height: 40px; }
+
+.res-node {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px; border-radius: var(--radius);
+  border: var(--ink-w) solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--drop);
+}
+.res-node.locked { filter: grayscale(1) opacity(0.6); }
+.res-node .orb {
+  width: 46px; height: 46px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: var(--ink-w) solid var(--line);
+  background: #d8b48c;
+}
+.res-node .orb img { width: 28px; height: 28px; }
+.res-node .body { flex: 1 1 auto; min-width: 0; }
+.res-node .nm { font-size: 13.5px; font-weight: 800; }
+.res-node .side { flex: 0 0 auto; text-align: right; }
+
+/* -- dungeons ------------------------------------------------------------- */
+.dungeon {
+  position: relative;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius);
+  border: var(--ink-w) solid var(--line);
+  box-shadow: var(--drop);
+  background: var(--card, var(--panel));
+  overflow: hidden;
+}
+.dungeon.locked { filter: grayscale(0.8) opacity(0.65); }
+.dungeon .title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 15px; font-weight: 800; color: #fff;
+  -webkit-text-stroke: 3px var(--line); paint-order: stroke fill;
+}
+.dungeon .title img { width: 22px; height: 22px; -webkit-text-stroke: 0; }
+.dungeon .body { flex: 1 1 auto; min-width: 0; }
+.dungeon .side { flex: 0 0 auto; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.dungeon .keys {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 13px; font-weight: 800; color: #fff;
+  -webkit-text-stroke: 3px var(--line); paint-order: stroke fill;
+}
+.dungeon .sub {
+  font-size: 11.5px; font-weight: 700; color: #fff;
+  -webkit-text-stroke: 2.5px var(--line); paint-order: stroke fill;
 }
