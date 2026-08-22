@@ -29,6 +29,15 @@ import { getImage, sprite, zoneBand } from './assets';
  * pixel size would make every character twice as big as the stage expects.
  */
 const SPRITE = FRAME_UNITS;
+
+/**
+ * Source pixels per logical pixel in the backdrop art.
+ *
+ * The scenery is supersampled like the cast, so a band image is twice the size
+ * of the space it occupies. Everything that measures a band - the tile width,
+ * the sky's fit - divides by this.
+ */
+const BAND_SCALE = 2;
 /**
  * Target logical width, used to choose an integer pixel scale.
  *
@@ -36,10 +45,18 @@ const SPRITE = FRAME_UNITS;
  * phone in portrait and a desktop window. Wide enough to hold the hero and a
  * pack of three without them stacking into one blob.
  */
+/**
+ * Target logical width, which sets how large the cast draws.
+ *
+ * Measured against the reference rather than guessed: its characters are also
+ * a fraction of the frame. What made this stage feel empty was never their
+ * size, it was that there was nothing else in the picture - so the fix went
+ * into the scenery, not into zooming in.
+ */
 const LOGICAL_W = 360;
 const MAX_SCALE = 4;
 /** Where the characters stand, as a fraction of the logical height. */
-const GROUND_FRACTION = 0.80;
+const GROUND_FRACTION = 0.82;
 
 /** Colour a drop's loot beam takes, so rarity reads from across the stage. */
 const RARITY_GLOW: Record<string, string> = {
@@ -734,39 +751,50 @@ export class BattleStage {
       // Fit to width and sit the bottom edge on the horizon. Stretching to the
       // full stage squashes the sun into an ellipse on a portrait phone;
       // cover-fitting crops it out entirely.
+      ctx.imageSmoothingEnabled = true;
       const dh = Math.ceil(sky.height * (this.w / sky.width));
       const top = g + 6 - dh;
       ctx.drawImage(sky, 0, top, this.w, dh);
       if (top > 0) ctx.drawImage(sky, 0, 0, sky.width, 1, 0, 0, this.w, top + 1);
+      ctx.imageSmoothingEnabled = false;
     } else {
       ctx.fillStyle = '#141122';
       ctx.fillRect(0, 0, this.w, this.h);
     }
 
-    this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 74);
-    this.drawBand(zoneBand(art, 'mid'), this.scroll * 0.34, g - 44);
-    this.drawBand(zoneBand(art, 'ground'), this.scroll * 1.0, g - 6, true);
+    // Offsets chosen so each band's own ground line lands on the stage's:
+    // the near band is tall now, and its horizon sits 26 units up from its
+    // bottom edge.
+    this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 78);
+    this.drawBand(zoneBand(art, 'mid'), this.scroll * 0.34, g - 124);
+    this.drawBand(zoneBand(art, 'ground'), this.scroll * 1.0, g - 8, true);
   }
 
   private drawBand(path: string, offset: number, y: number, extendDown = false): void {
     const img = getImage(path);
     if (!img) return;
     const ctx = this.ctx;
-    const start = -(offset % img.width);
+    // The image is supersampled; the space it covers is that much smaller.
+    const tile = img.width / BAND_SCALE;
+    const tall = img.height / BAND_SCALE;
+    const start = -(offset % tile);
 
-    for (let x = start; x < this.w; x += img.width) {
-      ctx.drawImage(img, Math.round(x), Math.round(y));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    for (let x = start; x < this.w; x += tile) {
+      ctx.drawImage(img, x, y, tile, tall);
     }
     if (extendDown) {
-      const bottom = Math.round(y) + img.height;
+      const bottom = y + tall;
       const remaining = this.h - bottom;
       if (remaining > 0) {
-        for (let x = start; x < this.w; x += img.width) {
-          ctx.drawImage(img, 0, img.height - 1, img.width, 1,
-            Math.round(x), bottom, img.width, remaining);
+        for (let x = start; x < this.w; x += tile) {
+          // The band's last row, stretched to the bottom of the stage.
+          ctx.drawImage(img, 0, img.height - 1, img.width, 1, x, bottom, tile, remaining);
         }
       }
     }
+    ctx.restore();
   }
 
   private drawHero(tier: string, weaponArt: string | null): void {
