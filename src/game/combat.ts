@@ -68,6 +68,9 @@ const TRAVEL_MS = 900;
 /** How long a burn, chill or shock lasts. */
 const AILMENT_MS = 4000;
 
+/** How often damage over time is reported to the renderer. */
+const DOT_REPORT_MS = 500;
+
 /** How each spell element reads in the damage numbers. */
 const SPELL_FLAVOR: Record<SpellElement, DamageFlavor> = {
   fire: 'burn', cold: 'frost', lightning: 'shock', arcane: 'shock',
@@ -97,6 +100,16 @@ export interface EnemyInstance {
   boss: boolean;
   bleeds: { perSecond: number; remaining: number }[];
   ailments: Ailments;
+  /**
+   * Damage over time waiting to be reported.
+   *
+   * Burns and bleeds are applied every 100 ms tick, which is right for the
+   * simulation and wrong for the screen: ten labels a second on one enemy is a
+   * smear, not a number. The damage lands as it always did; only the telling
+   * of it is gathered up.
+   */
+  dotDamage: number;
+  dotMs: number;
   /** Slot in the pack, 0 = front. Used by the renderer for placement. */
   slot: number;
 }
@@ -220,6 +233,7 @@ export class Simulation {
       dodge, armorPierce, regenPerSec, boss: def.boss,
       bleeds: [],
       ailments: { burn: 0, burnMs: 0, chill: 0, chillMs: 0 },
+      dotDamage: 0, dotMs: 0,
       slot,
     };
   }
@@ -345,13 +359,22 @@ export class Simulation {
       if (total >= 1) {
         const dealt = Math.round(total);
         enemy.hp -= dealt;
+        enemy.dotDamage += dealt;
+      }
+      enemy.dotMs += dt * 1000;
+
+      // Report the tally twice a second, or at once if it was the killing
+      // blow - a death has to be announced on the tick it happens.
+      if (enemy.dotDamage > 0 && (enemy.dotMs >= DOT_REPORT_MS || enemy.hp <= 0)) {
         events.push({
-          t: 'heroHit', damage: dealt,
+          t: 'heroHit', damage: enemy.dotDamage,
           flavor: enemy.ailments.burnMs > 0 ? 'burn' : 'bleed',
           killed: enemy.hp <= 0, slot: enemy.slot,
         });
-        if (enemy.hp <= 0) this.onEnemyKilled(enemy, this.derived, events);
+        enemy.dotDamage = 0;
+        enemy.dotMs = 0;
       }
+      if (enemy.hp <= 0) this.onEnemyKilled(enemy, this.derived, events);
     }
   }
 

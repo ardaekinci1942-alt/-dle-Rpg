@@ -572,6 +572,7 @@ export const tr: Record<TranslationKey, string> = {
   'settings.devMode': 'Geliştirici paneli',
   'settings.rewardText': 'Öldürmede altın ve XP göster',
   'dev.title': 'Geliştirici',
+  'dev.hide': 'Çekmeceyi kapat',
   'dev.disable': 'Kapat ve devre dışı bırak',
   'dev.warning': 'Bu kontroller kaydı doğrudan değiştirir.',
   'dev.tab.speed': 'Hız',

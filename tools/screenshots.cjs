@@ -21,7 +21,8 @@ const SAVE = () => {
     version: 1, seed: 12345, rngState: 12345, itemCounter: 40,
     createdAt: Date.now() - 86400000, lastSeen: Date.now(), playtimeMs: 7200000,
     hero: { name: 'Aether', level: 62, xp: 4200, hp: 0, talentPoints: 4,
-            talents: { might: 12, toughness: 8, power_strike: 5, cleave: 3, battle_fury: 2 } },
+            talents: { might: 12, toughness: 8, power_strike: 5, cleave: 3, battle_fury: 2,
+                       arcane_bolt: 4, firebolt: 5, frost_nova: 3, chain_lightning: 3 } },
     buffs: [],
     equipment: {
       weapon: mk('e1', 'axe', 'legendary', 60, [a('cruel', .9), a('savage', .7), a('of_the_bear', .8), a('swift', .5), a('precise', .6)]),
@@ -51,12 +52,44 @@ const SAVE = () => {
                 highestZone: 'frostpeak', highestStage: 6, totalKills: 3184, bossKills: 96, farming: false },
     shop: { stock: [], refreshAt: 0, rerolls: 0, potions: { health: 5, mana: 2, elixir: 1 } },
     settings: { lang: 'tr', sfx: true, music: true, autoSell: 'common', autoEquip: true,
-                autoTravel: true, reducedMotion: false, showDamageNumbers: true },
+                autoTravel: true, reducedMotion: false, showDamageNumbers: true,
+                showRewardText: true, devMode: true },
     lifetime: { totalGold: 940000, totalXp: 5200000, itemsFound: 812, itemsSold: 640,
                 deaths: 71, bestItemScore: 99000, bestItemUid: 'e7' },
     ascension: { count: 1, points: 6, bonuses: { aether_might: 3, aether_greed: 2 } },
   };
 };
+
+/**
+ * Clears whatever modal is open.
+ *
+ * A seeded save that has not seen the prologue queues two story cards before
+ * anything else, and a modal swallows every click aimed at the screen behind
+ * it - which reads as a mysterious timeout rather than 'there is a card up'.
+ */
+async function dismiss(page) {
+  for (let i = 0; i < 4; i++) {
+    const root = page.locator('.modal-root.open');
+    if (!(await root.count())) return;
+    const action = page.locator('.modal-foot .btn').last();
+    if (await action.count()) await action.click();
+    else await page.locator('.modal-head .btn.ghost').first().click();
+    await page.waitForTimeout(400);
+  }
+}
+
+/**
+ * Clicks by coordinate.
+ *
+ * Playwright's actionability check reports the drawer's own scroll container
+ * as intercepting its children here, which a real pointer does not; aiming the
+ * mouse at the box is what a player's click actually is.
+ */
+async function tap(page, locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('no box for ' + locator);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
@@ -86,16 +119,67 @@ const SAVE = () => {
   }
 
   for (const [tab, name] of [['character', '21-geared-hero'], ['inventory', '22-geared-bag'], ['settings', '24-ascension']]) {
+    await dismiss(page);
     await page.locator(`.tab[data-tab="${tab}"]`).click();
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${OUT}/${name}.png` });
   }
 
+  await dismiss(page);
   await page.locator('.tab[data-tab="inventory"]').click();
   await page.waitForTimeout(500);
   await page.locator('.item-grid .item-cell').first().click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/23-item-detail.png` });
+  const closeDetail = page.locator('.modal-head .btn.ghost');
+  if (await closeDetail.count()) await closeDetail.first().click();
+
+  // -- developer panel ----------------------------------------------------
+  await dismiss(page);
+  await page.locator('.tab[data-tab="battle"]').click();
+  await page.waitForTimeout(400);
+  await page.locator('.dev-launcher').click();
+  await page.waitForTimeout(400);
+  for (const [tab, name] of [[0, '30-dev-speed'], [1, '31-dev-hero'], [2, '32-dev-loot'], [3, '33-dev-world']]) {
+    await page.locator('.dev-tabs .chip').nth(tab).click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${OUT}/${name}.png` });
+  }
+
+  // A bow, so the arrows have something to come out of, then a staff.
+  // Groups on the loot tab, in order: drop rarity, weapon, full kit, bag.
+  for (const [weaponIndex, name] of [[4, '34-arrows'], [5, '35-spells']]) {
+    await page.locator('.dev-tabs .chip').nth(2).click();
+    await page.waitForTimeout(250);
+    await tap(page, page.locator('.dev-group').nth(1).locator('.chip').nth(weaponIndex));
+    await page.waitForTimeout(250);
+    await tap(page, page.locator('.dev-group').nth(2).locator('.chip').nth(4));
+    await page.waitForTimeout(300);
+    // Stow the drawer so the fight is visible, watch it, then bring it back.
+    await page.locator('.dev-head .btn.ghost').click();
+    await page.waitForTimeout(1500);
+    await dismiss(page);
+    for (let i = 0; i < 4; i++) {
+      await page.screenshot({ path: `${OUT}/${name}-${i}.png` });
+      await page.waitForTimeout(320);
+    }
+    await page.locator('.dev-launcher').click();
+    await page.waitForTimeout(300);
+  }
+
+  // Double speed, so kills and drops - and the labels they float - happen
+  // inside the few seconds a screenshot run has to watch them.
+  await page.locator('.dev-tabs .chip').nth(0).click();
+  await page.waitForTimeout(250);
+  await tap(page, page.locator('.dev-group').nth(0).locator('.chip').nth(1));
+  await page.waitForTimeout(200);
+  await page.locator('.dev-head .btn.ghost').click();
+  await page.waitForTimeout(900);
+  for (let i = 0; i < 10; i++) {
+    await dismiss(page);
+    await page.screenshot({ path: `${OUT}/36-fast-${i}.png` });
+    await page.waitForTimeout(420);
+  }
 
   await browser.close();
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');

@@ -569,6 +569,7 @@ export const en = {
   'settings.devMode': 'Developer panel',
   'settings.rewardText': 'Show gold and XP on kills',
   'dev.title': 'Developer',
+  'dev.hide': 'Close the drawer',
   'dev.disable': 'Close and switch off',
   'dev.warning': 'These controls edit the save directly.',
   'dev.tab.speed': 'Speed',

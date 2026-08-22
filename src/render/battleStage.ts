@@ -304,11 +304,14 @@ export class BattleStage {
         case 'loot':
           if (!event.autoSold) {
             const color = RARITY_GLOW[event.item.rarity] ?? '#ffffff';
-            this.beam(this.slotPlacement(0).x, groundY, color);
-            // The grade is the part worth reading from across the room, so it
-            // goes above the name rather than after it.
-            this.reward(heroX + 46, groundY - 78, tKey(`rarity.${event.item.rarity}`), color, 0.85);
-            this.reward(heroX + 46, groundY - 68, itemName(event.item), color, 1);
+            const drop = this.slotPlacement(0);
+            this.beam(drop.x, groundY, color);
+            // Over the beam that marks the drop: the item, and under it the
+            // grade, which is the part worth reading from across the room. The
+            // second line is pinned to the first rather than placed on its own,
+            // or the stacking rule can lift it above the name it belongs to.
+            const row = this.reward(drop.x, drop.y - 78, itemName(event.item), color, 1);
+            this.reward(drop.x, row + 10, tKey(`rarity.${event.item.rarity}`), color, 0.85, false);
           }
           break;
 
@@ -507,7 +510,7 @@ export class BattleStage {
 
   private number(x: number, y: number, text: string, color: string, scale: number): void {
     if (!this.options.showDamageNumbers) return;
-    this.label(x + (Math.random() * 18 - 9), y, text, color, scale);
+    this.label(x + (Math.random() * 10 - 5), y, text, color, scale);
   }
 
   /**
@@ -517,19 +520,42 @@ export class BattleStage {
    * and can scatter, but a player reading how much gold a wolf was worth is
    * reading, and a column that jumps sideways is unreadable.
    */
-  private reward(x: number, y: number, text: string, color: string, scale: number): void {
-    if (!this.options.showRewardText) return;
-    this.label(x, y, text, color, scale);
+  private reward(x: number, y: number, text: string, color: string, scale: number,
+                 lift = true): number {
+    if (!this.options.showRewardText) return y;
+    return this.label(x, y, text, color, scale, lift);
   }
 
-  private label(x: number, y: number, text: string, color: string, scale: number): void {
+  /** Places one floating label and reports the row it ended up on. */
+  private label(x: number, y: number, text: string, color: string, scale: number,
+                lift = true): number {
     // Cap the pool: a fast character can otherwise queue hundreds of labels a
     // second and spend the whole frame budget on text.
     if (this.numbers.length > 44) this.numbers.shift();
-    this.numbers.push({
-      x, y, text, color,
-      age: 0, life: 0.9 + scale * 0.2, scale,
-    });
+    // Never above the top of the stage: a label lifted clear of a stack is
+    // still no use if it has been lifted off the screen.
+    const row = Math.max(10, lift ? this.freeRow(x, y) : y);
+    this.numbers.push({ x, y: row, text, color, age: 0, life: 0.9 + scale * 0.2, scale });
+    return row;
+  }
+
+  /**
+   * Lifts a label clear of the ones already there.
+   *
+   * A fast character, three pack members and elemental riders put four or five
+   * numbers on the same pixel inside a tenth of a second, and stacked text is
+   * not a number - it is a smudge. Labels drift upward as they age, so
+   * stepping the newest one up puts it in the gap the previous one just left.
+   */
+  private freeRow(x: number, y: number): number {
+    let row = y;
+    for (let step = 0; step < 7; step++) {
+      const clash = this.numbers.some((n) =>
+        n.age < 0.4 && Math.abs(n.x - x) < 30 && Math.abs(n.y - row) < 9);
+      if (!clash) break;
+      row -= 10;
+    }
+    return row;
   }
 
   private effect(kind: Effect['kind'], x: number, y: number, color: string,

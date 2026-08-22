@@ -825,8 +825,7 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   z-index: 34;
 }
 .dev-launcher:hover { filter: brightness(1.2); }
-.dev-launcher.active { border-color: var(--gold); background: var(--panel-3); }
-.dev-launcher.hidden { display: none; }
+.dev-launcher.hidden, .dev-launcher.stowed { display: none; }
 
 .dev-panel {
   position: fixed;
@@ -902,7 +901,9 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .dev-foot {
   padding: 9px 12px;
   border-top: 1px solid var(--line-soft);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
+.dev-foot .btn { flex: 0 0 auto; font-size: 11px; padding: 4px 8px; min-height: 24px; }
 .warn { color: var(--gold); }
 
 @media (min-width: 900px) {

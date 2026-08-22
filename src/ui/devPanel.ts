@@ -68,16 +68,23 @@ export class DevPanel {
     this.el = h('aside', { class: 'dev-panel' },
       h('div', { class: 'dev-head' },
         h('span', { class: 'dev-title' }, t('dev.title')),
+        // Closing the drawer only closes the drawer. Switching the panel off
+        // for good is the button in the footer, because a mis-hit on a close
+        // control should not take the tool away until someone finds the
+        // setting that brings it back.
         h('button', {
           class: 'btn ghost small',
-          title: t('dev.disable'),
-          onclick: () => this.disable(),
+          title: t('dev.hide'),
+          onclick: () => this.toggle(),
         }, '✕'),
       ),
       this.tabbar,
       this.readout,
       this.body,
-      h('div', { class: 'dev-foot tiny faint' }, t('dev.warning')),
+      h('div', { class: 'dev-foot' },
+        h('span', { class: 'tiny faint' }, t('dev.warning')),
+        h('button', { class: 'btn ghost small', onclick: () => this.disable() }, t('dev.disable')),
+      ),
     );
 
     game.emitter.on('tick', () => this.renderReadout());
@@ -91,14 +98,20 @@ export class DevPanel {
   toggle(): void {
     this.open = !this.open;
     this.el.classList.toggle('open', this.open);
-    this.launcher.classList.toggle('active', this.open);
-    if (this.open) this.renderBody();
+    // The drawer covers the corner the launcher sits in, so an open panel has
+    // to take the launcher away or the button becomes unclickable.
+    this.launcher.classList.toggle('stowed', this.open);
+    if (this.open) {
+      this.renderBody();
+      this.renderReadout(true);
+    }
   }
 
   /** Turns the panel off entirely and restores real time. */
   private disable(): void {
     this.open = false;
     this.el.classList.remove('open');
+    this.launcher.classList.remove('stowed');
     this.game.speed = 1;
     this.game.paused = false;
     this.game.state.settings.devMode = false;
@@ -111,7 +124,7 @@ export class DevPanel {
     if (!enabled) {
       this.open = false;
       this.el.classList.remove('open');
-      this.launcher.classList.remove('active');
+      this.launcher.classList.remove('stowed');
     }
   }
 
