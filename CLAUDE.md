@@ -51,6 +51,7 @@ electron/        desktop shell
 | `npm run dev` | Vite dev server |
 | `npm run build` | typecheck + production bundle |
 | `npm test` | Vitest (balance, long-run, i18n, art contract) |
+| `npm run smoke` | drive the built game in a browser: intro, every control, ×1000 |
 | `npm run art` | regenerate every PNG from `tools/art/` |
 | `npm run balance` | print time-to-kill / survival per zone while tuning |
 | `npm run electron:dev` | desktop shell against the dev server |
@@ -132,6 +133,25 @@ counters the simulation already keeps. An event handler that tallies separately
 cannot survive offline catch-up, where no per-kill handler runs at all. Goals
 that can go *down* - a stage, a best `+N` - are measured against a level rather
 than a delta, or they go negative and stick.
+
+**A story card is news about here.** Chapter beats are queued, and the queue
+drops any card whose zone the player has already left - including one that is
+already on screen, which is re-checked while it is up. A card that closed
+itself that way also starts a quiet period, because it means the player is
+moving faster than anyone reads; a card *dismissed by hand* starts no such
+period, so the prologue and chapter one still play back to back. Without all
+three the speed control buries the screen: at ×1000 the hero crosses a zone
+every few seconds, and the game sat permanently behind a card for a zone ten
+back with nine more stacked up. Every non-dismissable modal carries a close
+cross for the same reason - a card with no exit is a trap the moment anything
+queues behind it.
+
+**Playability is tested by playing.** `npm run smoke` drives the built game in
+a real browser: a new player gets through the intro, every enabled control on
+every screen and sub-tab is clicked, the whole loop fits one phone screen, and
+the speed control does not bury the game. The unit suite proves the simulation
+is right and cannot prove any of that; every check in there is a bug that
+shipped.
 
 **Every zone has a chapter.** `src/data/story.ts` carries one beat per zone
 plus a prologue and an epilogue, and `tests/i18n.test.ts` fails if a zone has

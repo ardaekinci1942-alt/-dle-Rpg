@@ -269,41 +269,107 @@ export function showOfflineReport(report: OfflineReport): void {
  * Two can come due at once - the prologue and the first chapter both fire on a
  * new game - and a modal simply replaces whatever is open, so without a queue
  * the second card silently eats the first.
+ *
+ * The queue is also where time acceleration is survived. At a thousand times
+ * speed the hero crosses a zone every few seconds, and every crossing is due a
+ * card: the screen ends up permanently behind a chapter the player left ten
+ * zones ago, with nine more stacked behind it and no way out. Two rules stop
+ * that. A card is dropped if the player is no longer standing where it is
+ * about - a chapter card is news about *here*, and once you have left it is not
+ * news. And the queue is capped, so the backlog can never grow faster than it
+ * is read.
  */
-const beatQueue: { beat: StoryBeat; onClose?: () => void }[] = [];
+const BEAT_QUEUE_CAP = 3;
+
+/**
+ * How long chapter cards stay suppressed after one closes itself.
+ *
+ * The signal is *which way the last card closed*. Dismissed by hand means
+ * somebody is reading, and the next chapter should follow straight away - the
+ * prologue and the first chapter are a designed pair and must not be
+ * throttled apart. Closed by itself means the player walked out of the zone
+ * while it was still up, which only happens when they are moving faster than
+ * anyone reads; then the next cards are an interruption rather than a story,
+ * and they are dropped. The beat is marked seen either way, so nothing is
+ * lost but the interruption.
+ */
+const BEAT_QUIET_MS = 20_000;
+let lastAutoCloseAt = -Infinity;
+
+interface QueuedBeat {
+  beat: StoryBeat;
+  onClose?: () => void;
+  /** False once the card is about somewhere the player has already left. */
+  relevant?: () => boolean;
+}
+
+const beatQueue: QueuedBeat[] = [];
 let beatOpen = false;
 
-export function queueStoryBeat(beat: StoryBeat, onClose?: () => void): void {
-  beatQueue.push({ beat, onClose });
+export function queueStoryBeat(beat: StoryBeat, onClose?: () => void,
+                               relevant?: () => boolean): void {
+  beatQueue.push({ beat, onClose, relevant });
+  // Keep the newest: at speed the last card is the one about where the player
+  // actually is, and the ones before it are already history.
+  while (beatQueue.length > BEAT_QUEUE_CAP) {
+    const dropped = beatQueue.shift();
+    dropped?.onClose?.();
+  }
   if (!beatOpen) drainBeats();
 }
 
 function drainBeats(): void {
-  const next = beatQueue.shift();
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let next = beatQueue.shift();
+  // A zone chapter is dropped when the player has walked on, and when they are
+  // arriving faster than anybody reads. The prologue and the ending carry no
+  // predicate and are never dropped for either reason.
+  while (next && next.relevant
+         && (!next.relevant() || now - lastAutoCloseAt < BEAT_QUIET_MS)) {
+    next.onClose?.();
+    next = beatQueue.shift();
+  }
   if (!next) {
     beatOpen = false;
     return;
   }
   beatOpen = true;
-  showStoryBeat(next.beat, () => {
-    next.onClose?.();
+  const entry = next;
+  let watch: ReturnType<typeof setInterval> | null = null;
+  const close = showStoryBeat(entry.beat, () => {
+    if (watch !== null) { clearInterval(watch); watch = null; }
+    entry.onClose?.();
     drainBeats();
   });
+
+  // A card already on screen has to keep answering the same question the queue
+  // asks: is the player still here? Checking only on the way out of the queue
+  // left the very first chapter sitting over the screen for as long as the
+  // speed control was up, while the hero crossed ten more zones behind it.
+  if (entry.relevant) {
+    watch = setInterval(() => {
+      if (entry.relevant?.()) return;
+      lastAutoCloseAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      close();
+    }, 400);
+  }
 }
 
 /**
  * A chapter card.
  *
- * Not dismissable by clicking away: it is the only place the game explains why
- * any of this is happening, and it plays at most ten times in a whole run.
+ * Not dismissed by a stray tap on the scrim - it is the only place the game
+ * explains why any of this is happening - but it always carries a close
+ * button. A card with no exit is a trap the moment anything queues behind it.
  */
-export function showStoryBeat(beat: StoryBeat, onClose?: () => void): void {
+export function showStoryBeat(beat: StoryBeat, onClose?: () => void): () => void {
   const label = beat.chapter === 0
     ? t('story.prologue.label')
     : t('story.chapter', { n: beat.chapter });
 
   const close = openModal({
     title: tKey(beat.title),
+    closable: true,
     dismissable: false,
     body: [
       h('div', { class: 'story-chapter' }, label),
@@ -313,13 +379,15 @@ export function showStoryBeat(beat: StoryBeat, onClose?: () => void): void {
         h('span', {}, tKey(beat.objective)),
       ),
     ],
+    onClose,
     actions: [
       h('button', {
         class: 'btn primary',
-        onclick: () => { close(); onClose?.(); },
+        onclick: () => close(),
       }, beat.chapter === 0 ? t('story.begin') : t('story.continue')),
     ],
   });
+  return close;
 }
 
 /** Resolves the localized zone name for a toast or heading. */

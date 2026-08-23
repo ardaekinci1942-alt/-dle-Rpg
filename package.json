@@ -22,7 +22,8 @@
     "cap:ios": "npm run build && cap sync ios && cap open ios",
     "cap:android": "npm run build && cap sync android && cap open android",
     "bundle": "npm run build && node tools/bundle.mjs",
-    "bundle:fragment": "npm run build && node tools/bundle.mjs --fragment"
+    "bundle:fragment": "npm run build && node tools/bundle.mjs --fragment",
+    "smoke": "node tools/smoke.cjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.0",

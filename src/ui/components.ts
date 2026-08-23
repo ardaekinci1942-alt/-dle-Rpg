@@ -229,7 +229,15 @@ export interface ModalOptions {
   body: Node | Node[];
   actions?: HTMLElement[];
   onClose?: () => void;
+  /** Whether a tap on the scrim closes it. */
   dismissable?: boolean;
+  /**
+   * Forces the ✕ on even when the scrim is inert.
+   *
+   * A modal that cannot be dismissed by tapping away still needs an exit, or
+   * it is a trap the moment anything queues up behind it.
+   */
+  closable?: boolean;
 }
 
 let modalRoot: HTMLElement | null = null;
@@ -257,7 +265,9 @@ export function openModal(options: ModalOptions): () => void {
   const modal = h('div', { class: 'modal' },
     h('div', { class: 'modal-head' },
       h('h3', {}, options.title),
-      dismissable ? h('button', { class: 'btn ghost small', onclick: close }, '✕') : null,
+      dismissable || options.closable
+        ? h('button', { class: 'btn ghost small', onclick: close }, '\u2715')
+        : null,
     ),
     body,
     options.actions?.length ? h('div', { class: 'modal-foot' }, ...options.actions) : null,
