@@ -54,14 +54,36 @@ describe('a twelve-hour unattended run', () => {
     expect(state.inventory.length).toBeLessThanOrEqual(INVENTORY_CAP);
   });
 
-  it('actually finishes the authored content', () => {
-    expect(state.progress.highestZone).toBe(FINAL_ZONE.id);
+  it('gets deep into the authored road without hitting a wall', () => {
+    // Twelve hours no longer finishes the story - there are fourteen authored
+    // zones now, not eight - but it must still be most of the way there. A
+    // run that parks in an early zone is a wall, and a wall is the failure
+    // this case exists to catch.
+    const reached = ZONES.findIndex((z) => z.id === state.progress.highestZone);
+    expect(reached).toBeGreaterThanOrEqual(ZONES.length - 2);
   });
 
   it('still gains kills at the end rather than stalling', () => {
     const before = state.progress.totalKills;
     sim.advance(120 * 1000);
     expect(state.progress.totalKills).toBeGreaterThan(before);
+  });
+});
+
+describe('a full unattended run', () => {
+  // The story has to be reachable by playing, not only in principle. Twenty
+  // hours is the budget: long enough that the road is a road, short enough
+  // that finishing it is a thing a player actually does.
+  const { state } = longRun(20);
+
+  it('finishes the authored content', () => {
+    expect(state.progress.highestZone).toBe(FINAL_ZONE.id);
+  });
+
+  it('leaves every number finite at the end of it', () => {
+    expect(Number.isFinite(state.gold)).toBe(true);
+    expect(Number.isFinite(state.hero.xp)).toBe(true);
+    expect(state.hero.level).toBeLessThanOrEqual(MAX_LEVEL);
   });
 });
 

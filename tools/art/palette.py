@@ -84,10 +84,16 @@ def mat(name: str) -> Ramp:
 ZONE_SKIES: dict[str, tuple[str, str, str, str, str]] = {
     "meadows": ("#49d6c2", "#a5f0e0", "#59c46a", "#7ad45c", "#d8fff4"),
     "thornwood": ("#2f7a5c", "#6fc48a", "#2f7a4a", "#3f9450", "#a8f0be"),
+    "dunes": ("#e09a34", "#ffdfa2", "#b8763c", "#d9a95e", "#fff0c0"),
     "crypt": ("#3b3160", "#6a5c9c", "#453a70", "#332a55", "#a898e0"),
+    "marsh": ("#3f6e52", "#8fc48a", "#3d6a4a", "#5b8a5c", "#c8f0b8"),
     "wastes": ("#8a2f22", "#f0803c", "#a03c26", "#c25a30", "#ffb070"),
+    "cavern": ("#123a4a", "#2f8a94", "#1d5a66", "#2a6a70", "#6ff0e0"),
     "frostpeak": ("#6fa8e0", "#dff0ff", "#9dc0e8", "#cfe6f8", "#f4fbff"),
+    "skyreach": ("#3f8ad8", "#cfe4ff", "#7fa8e0", "#b8d4f4", "#fff4d0"),
     "abyss": ("#0d3a52", "#1f7896", "#155068", "#0f3e52", "#5ae4f5"),
+    "necropolis": ("#4a1424", "#a03248", "#5c1e30", "#3d1622", "#ff6a80"),
     "spire": ("#4a2e78", "#8a5cc8", "#5c3f96", "#42306e", "#c89aff"),
+    "dreamveil": ("#2f5a6e", "#5fc0b8", "#3a6e78", "#2c5460", "#a8ffe8"),
     "throne": ("#2a1244", "#6a2280", "#3d1c60", "#2a1244", "#ff7ae8"),
 }

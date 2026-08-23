@@ -7,7 +7,7 @@
  * second for text that mostly reads the same.
  */
 
-import { clamp, fmt } from '../../core/format';
+import { clamp, fmt, fmtClock } from '../../core/format';
 import {
   ENDLESS_FIRST, ZONES, type ZoneDef, endlessId, zoneArt, zoneById, zoneIndex,
 } from '../../data/zones';
@@ -21,7 +21,9 @@ import { enemiesOfZone, bossOfZone } from '../../data/enemies';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
 import { forgeStrip, gearStrip, hudStrip, skillStrip } from './home';
-import { iconUrl, openModal, toast, zoneTitle} from '../components';
+import { itemName } from '../../game/naming';
+import { CHEST_CAP, CHEST_MS, chestEta, chestProgress, chestsWaiting } from '../../game/chests';
+import { iconUrl, itemCell, openModal, toast, zoneTitle } from '../components';
 
 export class BattleScreen {
   readonly el: HTMLElement;
@@ -41,6 +43,10 @@ export class BattleScreen {
   private modeBtn: HTMLButtonElement;
 
   private homeBody: HTMLElement;
+  private chestStripEl: HTMLElement | null = null;
+  private chestLine = h('div', { class: 'chest-line' });
+  private chestFill = h('div', { class: 'chest-fill' });
+  private chestCount = h('div', { class: 'chest-count' });
   private raf = 0;
   private lastTime = 0;
   /** Signature of everything the overlay shows, so redraws stay rare. */
@@ -48,7 +54,10 @@ export class BattleScreen {
 
   constructor(game: Game) {
     this.game = game;
-    this.canvas = h('canvas', { id: 'stage' });
+    this.canvas = h('canvas', {
+      id: 'stage',
+      onclick: (ev: MouseEvent) => this.tapStage(ev),
+    });
 
     this.zoneName = h('div', { class: 'zone-name' });
     this.zoneStage = h('div', { class: 'zone-stage' });
@@ -121,6 +130,50 @@ export class BattleScreen {
     window.addEventListener('resize', () => this.stage.resize());
   }
 
+  /**
+   * A tap on the scene.
+   *
+   * The only thing on the stage that answers a click. Everything else there
+   * is the fight, which the player does not drive - so a click that hits a
+   * cache opens it, and a click anywhere else is correctly ignored.
+   */
+  private tapStage(ev: MouseEvent): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (this.canvas.width / rect.width) / this.stage.pixelScale;
+    const y = (ev.clientY - rect.top) * (this.canvas.height / rect.height) / this.stage.pixelScale;
+    if (!this.stage.hitChest(x, y)) return;
+    this.claimChest();
+  }
+
+  /** Opens a waiting cache and shows what was in it. */
+  private claimChest(): void {
+    const reward = this.game.openChest();
+    if (!reward) return;
+    this.game.touch();
+    toast(`+${fmt(reward.gold, 0)}`, 'var(--gold)');
+    if (reward.item) {
+      const close = openModal({
+        title: t('chest.opened'),
+        body: [
+          h('div', { class: 'panel tight' },
+            h('div', { class: 'row' },
+              h('span', { class: 'label' }, t('offline.gold')),
+              h('span', { class: 'value num' }, `+${fmt(reward.gold, 0)}`)),
+            h('div', { class: 'row' },
+              h('span', { class: 'label' }, t('ui.shards')),
+              h('span', { class: 'value num' }, `+${fmt(reward.shards, 0)}`)),
+          ),
+          h('div', { class: 'chest-prize' },
+            itemCell(reward.item),
+            h('div', {},
+              h('div', { class: `name text-${reward.item.rarity}` }, itemName(reward.item)),
+              h('div', { class: 'tiny faint' }, tKey(`rarity.${reward.item.rarity}`)))),
+        ],
+        actions: [h('button', { class: 'btn primary', onclick: () => close() }, t('ui.confirm'))],
+      });
+    }
+  }
+
   private applyOptions(): void {
     this.stage.options = {
       reducedMotion: this.game.state.settings.reducedMotion,
@@ -132,10 +185,53 @@ export class BattleScreen {
   /** The panels under the stage: gear, then the forge. */
   private renderHome(): void {
     replace(this.homeBody,
+      this.chestStrip(),
       hudStrip(this.game),
       gearStrip(this.game, () => this.renderHome()),
       skillStrip(this.game),
       forgeStrip(this.game, () => this.renderHome()));
+  }
+
+  /**
+   * The cache readout under the stage.
+   *
+   * The chest on the scene is the reward; this is the promise of the next
+   * one. An idle game needs a visible thing filling up, or the minutes
+   * between rewards read as nothing happening.
+   */
+  private chestStrip(): HTMLElement {
+    const strip = h('div', {
+      class: 'chest-strip',
+      title: t('chest.hint', { mins: Math.round(CHEST_MS / 60000), cap: CHEST_CAP }),
+      onclick: () => { if (chestsWaiting(this.game.state) > 0) this.claimChest(); },
+    },
+      h('div', { class: 'chest-icon' }, pixelImg(iconUrl('lootbox'), '')),
+      h('div', { class: 'chest-body' }, this.chestLine, h('div', { class: 'chest-bar' }, this.chestFill)),
+      this.chestCount,
+    );
+    this.chestStripEl = strip;
+    this.refreshChest();
+    return strip;
+  }
+
+  /**
+   * The cache readout, refreshed from the save's clock.
+   *
+   * Called from the frame loop rather than rebuilt on a state change: the
+   * countdown has to count, and a panel that only redraws when something else
+   * happens shows a number frozen at whatever it was when the player last
+   * equipped a sword.
+   */
+  private refreshChest(): void {
+    if (!this.chestStripEl) return;
+    const state = this.game.state;
+    const waiting = chestsWaiting(state);
+    this.chestStripEl.classList.toggle('ready', waiting > 0);
+    this.chestLine.textContent = waiting > 0
+      ? t('chest.waiting', { n: waiting })
+      : t('chest.next', { time: fmtClock(chestEta(state)) });
+    this.chestFill.style.width = `${waiting > 0 ? 100 : Math.round(chestProgress(state) * 100)}%`;
+    this.chestCount.textContent = `${waiting} / ${CHEST_CAP}`;
   }
 
   onShow(): void {
@@ -200,8 +296,12 @@ export class BattleScreen {
 
   private draw(dt: number): void {
     const state = this.game.state;
+    // Recounted every frame rather than pushed on a change: how many are
+    // waiting is derived from the save's clock, which advances on the tick.
+    this.stage.chests = chestsWaiting(state);
     this.stage.render(dt, state.progress.zone, heroTierFor(state), heroWeaponArt(state));
     this.renderLiveBars();
+    this.refreshChest();
   }
 
   /** Health bars move every frame; they are updated by width, not rebuilt. */
@@ -347,7 +447,7 @@ export class BattleScreen {
     const state = this.game.state;
     const current = zoneIndex(state.progress.zone);
 
-    // The eight written zones, plus every generated chapter the player has
+    // The authored zones, plus every generated chapter the player has
     // already reached and the next one after it - so the list keeps growing
     // without ever printing a thousand rows nobody can travel to.
     const reached = Math.max(zoneIndex(state.progress.highestZone), current);
@@ -387,5 +487,11 @@ export class BattleScreen {
       title: t('battle.travel'),
       body: h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, ...cards),
     });
+
+    // With fourteen authored zones and a generated tail, the zone the player
+    // is standing in is well below the fold. Opening the list scrolled to the
+    // top means every trip starts by hunting for where you already are.
+    const here = cards[current];
+    if (here) here.scrollIntoView({ block: 'center' });
   }
 }

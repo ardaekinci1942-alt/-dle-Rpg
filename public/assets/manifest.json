@@ -88,6 +88,31 @@
     },
     {
       "boss": false,
+      "id": "dust_jackal",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "sand_creeper",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "mirage_djinn",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "husk_marauder",
+      "zone": "dunes"
+    },
+    {
+      "boss": true,
+      "id": "dune_tyrant",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
       "id": "restless_skeleton",
       "zone": "crypt"
     },
@@ -110,6 +135,31 @@
       "boss": true,
       "id": "bone_colossus",
       "zone": "crypt"
+    },
+    {
+      "boss": false,
+      "id": "bog_lurker",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "fen_toad",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "swamp_shade",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "mire_serpent",
+      "zone": "marsh"
+    },
+    {
+      "boss": true,
+      "id": "marsh_hierophant",
+      "zone": "marsh"
     },
     {
       "boss": false,
@@ -138,6 +188,31 @@
     },
     {
       "boss": false,
+      "id": "crystal_crawler",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "glow_moth",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "geode_golem",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "shard_wisp",
+      "zone": "cavern"
+    },
+    {
+      "boss": true,
+      "id": "prism_warden",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
       "id": "frost_wolf",
       "zone": "frostpeak"
     },
@@ -160,6 +235,31 @@
       "boss": true,
       "id": "frost_titan",
       "zone": "frostpeak"
+    },
+    {
+      "boss": false,
+      "id": "gale_harrier",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "cloud_ray",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "storm_herald",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "sky_sentinel",
+      "zone": "skyreach"
+    },
+    {
+      "boss": true,
+      "id": "tempest_roc",
+      "zone": "skyreach"
     },
     {
       "boss": false,
@@ -188,6 +288,31 @@
     },
     {
       "boss": false,
+      "id": "bone_legionnaire",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "blood_acolyte",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "grave_titan",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "carrion_wing",
+      "zone": "necropolis"
+    },
+    {
+      "boss": true,
+      "id": "crimson_lich",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
       "id": "arcane_sentry",
       "zone": "spire"
     },
@@ -210,6 +335,31 @@
       "boss": true,
       "id": "archmagus",
       "zone": "spire"
+    },
+    {
+      "boss": false,
+      "id": "dream_eater",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "lucid_mirror",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "nightmare_steed",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "veil_weaver",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": true,
+      "id": "the_dreamer",
+      "zone": "dreamveil"
     },
     {
       "boss": false,
@@ -283,11 +433,17 @@
   "zones": [
     "meadows",
     "thornwood",
+    "dunes",
     "crypt",
+    "marsh",
     "wastes",
+    "cavern",
     "frostpeak",
+    "skyreach",
     "abyss",
+    "necropolis",
     "spire",
+    "dreamveil",
     "throne"
   ]
 }

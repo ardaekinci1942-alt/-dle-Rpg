@@ -205,6 +205,12 @@ export interface GameState {
   research: ResearchState;
   pets: PetState;
   dungeons: DungeonState;
+  /**
+   * Supply caches already opened. How many are *waiting* is derived from this
+   * against `playtimeMs`, so the count survives an offline gap where no
+   * per-tick handler runs.
+   */
+  chestsClaimed: number;
 }
 
 export const INVENTORY_CAP = 120;
@@ -294,6 +300,7 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
     research: { levels: {}, active: null },
     pets: { owned: {}, equipped: [null, null, null], summonLevel: 1, summonProgress: 0 },
     dungeons: { keys: {}, day: 0, clears: {} },
+    chestsClaimed: 0,
   };
 }
 
@@ -374,6 +381,7 @@ export function migrate(raw: unknown): GameState | null {
       keys: { ...(data.dungeons?.keys ?? {}) },
       clears: { ...(data.dungeons?.clears ?? {}) },
     },
+    chestsClaimed: Number(data.chestsClaimed) || 0,
   };
 
   for (const slot of EQUIP_SLOTS) state.equipment[slot] = migrateItem(state.equipment[slot]);

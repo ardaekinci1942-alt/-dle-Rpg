@@ -23,8 +23,9 @@ import { refillQuests } from './quests';
 import { settleResearch } from './research';
 import { refreshKeys } from './dungeons';
 import { BEAT_BY_ZONE, EPILOGUE, PROLOGUE, type StoryBeat } from '../data/story';
+import { type ChestReward, openChest } from './chests';
 import { isRunComplete } from '../data/zones';
-import { type GameState, type Language, SAVE_KEY, createState, migrate } from './state';
+import { type GameState, type Language, SAVE_KEY, createState, migrate, makeUidFactory } from './state';
 
 /** How often the save is written while playing. */
 const AUTOSAVE_MS = 10_000;
@@ -307,8 +308,25 @@ export class Game {
     return beat && !seen.has(beat.zone) ? beat : null;
   }
 
+  /**
+   * Opens one waiting supply cache.
+   *
+   * Rolled through the simulation's seam so the cache draws from the save's
+   * own seeded stream like every other roll in the game - a cache opened on
+   * two devices from the same save yields the same item.
+   */
+  openChest(): ChestReward | null {
+    const reward = this.sim.roll((rng) =>
+      openChest(this.state, rng, makeUidFactory(this.state)));
+    if (reward) void this.save();
+    return reward;
+  }
+
   markBeatSeen(beat: StoryBeat): void {
-    const key = beat.chapter === 0 ? 'prologue' : beat.chapter === 9 ? 'epilogue' : beat.zone;
+    // Keyed by identity, not by chapter number. Comparing against a literal
+    // meant every zone added later collided with the prologue's key and only
+    // the first of them ever played.
+    const key = beat === PROLOGUE ? 'prologue' : beat === EPILOGUE ? 'epilogue' : beat.zone;
     if (!this.state.seenBeats.includes(key)) this.state.seenBeats.push(key);
   }
 

@@ -631,6 +631,28 @@ export class BattleStage {
     }
   }
 
+  /**
+   * How many supply caches are standing in the scene, set by the screen.
+   *
+   * The stage does not read game state - it is handed what to draw - so this
+   * is a plain number and the hit box below is how a tap gets back.
+   */
+  chests = 0;
+
+  /** Canvas pixels per logical unit, so a DOM click can be put in stage space. */
+  get pixelScale(): number { return this.scale; }
+  private chestBox: { x: number; y: number; r: number } | null = null;
+  private chestClock = 0;
+
+  /** True when a click at these canvas coordinates landed on a cache. */
+  hitChest(x: number, y: number): boolean {
+    const box = this.chestBox;
+    if (!box) return false;
+    const dx = x - box.x;
+    const dy = y - box.y;
+    return dx * dx + dy * dy <= box.r * box.r;
+  }
+
   // -- drawing -----------------------------------------------------------
   render(dt: number, zoneId: string, heroTier: string, weaponArt: string | null): void {
     const ctx = this.ctx;
@@ -669,6 +691,7 @@ export class BattleStage {
     this.drawEffects(dt, 'under');
     for (let i = MAX_PACK - 1; i >= 0; i--) this.drawEnemy(i, motion);
     this.drawHero(heroTier, weaponArt);
+    this.drawChests(dt);
     this.drawEffects(dt, 'over');
     this.drawShots(dt);
     this.drawParticles(dt);
@@ -771,6 +794,65 @@ export class BattleStage {
     this.drawBand(zoneBand(art, 'far'), this.scroll * 0.12, g - 132);
     this.drawBand(zoneBand(art, 'mid'), this.scroll * 0.34, g - 124);
     this.drawBand(zoneBand(art, 'ground'), this.scroll * 1.0, g - 8, true);
+  }
+
+  /**
+   * The supply caches waiting on the ground.
+   *
+   * Drawn low and to the hero's left, where nothing else in the scene stands,
+   * and bobbing so the eye catches it: a reward that waits is only a reward
+   * if it is noticed. The glow is what says "this is for you" without a word
+   * of text on the screen.
+   */
+  private drawChests(dt: number): void {
+    this.chestBox = null;
+    if (this.chests <= 0) return;
+    const ctx = this.ctx;
+    const img = getImage('icons/lootbox.png');
+    this.chestClock += dt;
+
+    // Big enough to be a target on a phone, and lifted clear of the hero's
+    // name plate along the bottom of the stage.
+    const size = 34;
+    const x = Math.round(this.w * 0.12);
+    const bob = this.options.reducedMotion ? 0 : Math.sin(this.chestClock * 2.6) * 3;
+    const y = Math.round(this.groundY - 30 + bob);
+    this.chestBox = { x, y, r: size };
+
+    const pulse = this.options.reducedMotion ? 0.6 : 0.6 + Math.sin(this.chestClock * 3.4) * 0.28;
+    ctx.save();
+    // A pool of light under it, so it reads as sitting on the ground rather
+    // than pasted over it.
+    ctx.globalAlpha = 0.34 * pulse;
+    ctx.fillStyle = '#ffd45c';
+    ctx.beginPath();
+    ctx.ellipse(x, this.groundY - 6, size * 0.8, size * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    if (img) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+    } else {
+      ctx.fillStyle = '#c98a08';
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+    }
+
+    // Stacked caches show as a count rather than as three boxes in a row -
+    // three is the cap, and three boxes read as scenery. Drawn here rather
+    // than queued as a floating label: this one is static, and the floating
+    // ones are switched off by the damage-numbers setting.
+    if (this.chests > 1) {
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#262b3a';
+      ctx.strokeText(`x${this.chests}`, x + size * 0.5, y - size * 0.42);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText(`x${this.chests}`, x + size * 0.5, y - size * 0.42);
+    }
+    ctx.restore();
   }
 
   /**

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Rng } from '../src/core/rng';
 import { ENEMY_BY_ID } from '../src/data/enemies';
+import { CHEST_CAP, CHEST_MS, chestEta, chestProgress, chestsWaiting, openChest } from '../src/game/chests';
 import { DUNGEONS, DUNGEON_BY_ID, dungeonDay } from '../src/data/dungeons';
 import {
   ENDLESS_FIRST, ZONES, endlessId, enemyLevel, makeEndlessZone, nextZoneId, powerCurve,
@@ -322,5 +323,76 @@ describe('the endless ladder', () => {
         `chapter ${chapter} killed nothing in five minutes`).toBeGreaterThan(50);
       expect(Number.isFinite(deriveStats(state).attack)).toBe(true);
     }
+  });
+});
+
+describe('supply caches', () => {
+  const at = (playtimeMs: number) => {
+    const state = createState('en');
+    state.playtimeMs = playtimeMs;
+    return state;
+  };
+
+  it('none are waiting on a new save', () => {
+    expect(chestsWaiting(at(0))).toBe(0);
+  });
+
+  it('one appears per interval of the save clock', () => {
+    expect(chestsWaiting(at(CHEST_MS - 1))).toBe(0);
+    expect(chestsWaiting(at(CHEST_MS))).toBe(1);
+    expect(chestsWaiting(at(CHEST_MS * 2))).toBe(2);
+  });
+
+  it('stops at the cap however long the game runs', () => {
+    // The cap is what turns "leave it running" into "look in every so often".
+    expect(chestsWaiting(at(CHEST_MS * 500))).toBe(CHEST_CAP);
+    expect(chestsWaiting(at(CHEST_MS * 100000))).toBe(CHEST_CAP);
+  });
+
+  it('counts an offline gap, having no per-tick handler to miss', () => {
+    // The whole reason the count is derived: catch-up moves the clock and
+    // nothing else runs.
+    const state = at(0);
+    state.playtimeMs += CHEST_MS * 2;
+    expect(chestsWaiting(state)).toBe(2);
+  });
+
+  it('opening one pays out and takes it off the ground', () => {
+    const state = at(CHEST_MS * 2);
+    const rng = new Rng(99);
+    const before = state.gold;
+    const reward = openChest(state, rng, () => 'c1');
+    expect(reward).not.toBeNull();
+    expect(reward!.gold).toBeGreaterThan(0);
+    expect(state.gold).toBe(before + reward!.gold);
+    expect(state.inventory).toHaveLength(1);
+    expect(chestsWaiting(state)).toBe(1);
+  });
+
+  it('pays nothing when none are waiting', () => {
+    const state = at(0);
+    const before = state.gold;
+    expect(openChest(state, new Rng(1), () => 'c1')).toBeNull();
+    expect(state.gold).toBe(before);
+    expect(state.inventory).toHaveLength(0);
+  });
+
+  it('is worth opening at any level, because it rides the curve', () => {
+    const low = at(CHEST_MS);
+    const high = at(CHEST_MS);
+    high.hero.level = 400;
+    const a = openChest(low, new Rng(3), () => 'a')!;
+    const b = openChest(high, new Rng(3), () => 'b')!;
+    expect(b.gold).toBeGreaterThan(a.gold * 100);
+    expect(Number.isFinite(b.gold)).toBe(true);
+  });
+
+  it('the countdown runs down and the ring fills', () => {
+    expect(chestEta(at(0))).toBe(CHEST_MS);
+    expect(chestEta(at(CHEST_MS * 0.25))).toBeCloseTo(CHEST_MS * 0.75, 0);
+    expect(chestProgress(at(CHEST_MS * 0.5))).toBeCloseTo(0.5, 3);
+    // Full means full: with the cap reached there is nothing to count toward.
+    expect(chestProgress(at(CHEST_MS * 900))).toBe(1);
+    expect(chestEta(at(CHEST_MS * 900))).toBe(0);
   });
 });

@@ -63,12 +63,26 @@ export const ENEMIES: EnemyDef[] = [
   E('giant_spider', 'thornwood', 34, 8, 2, 0.8, 1.25, 1.0, ['evasive']),
   E('goblin_warlord', 'thornwood', 200, 12, 6, 0.7, 5.2, 6.4, ['brute', 'armored'], true),
 
+  // -- Scorched Dunes ------------------------------------------------------
+  E('dust_jackal', 'dunes', 25, 7, 1, 1.1, 1.0, 1.0, ['swift']),
+  E('sand_creeper', 'dunes', 29, 7, 2, 0.95, 1.05, 1.0, ['evasive']),
+  E('mirage_djinn', 'dunes', 24, 8, 0, 1.0, 1.15, 1.25, ['caster', 'evasive']),
+  E('husk_marauder', 'dunes', 36, 7, 3, 0.8, 1.1, 1.2),
+  E('dune_tyrant', 'dunes', 190, 11, 5, 0.75, 5.1, 6.2, ['brute'], true),
+
   // -- Sunken Crypt -------------------------------------------------------
   E('restless_skeleton', 'crypt', 36, 7, 5, 0.8, 1.0, 1.0, ['armored']),
   E('rotting_zombie', 'crypt', 53, 6, 2, 0.5, 1.15, 1.0, ['brute', 'regenerator']),
   E('crypt_bat', 'crypt', 22, 7, 0, 1.45, 0.95, 0.9, ['swift', 'evasive']),
   E('wailing_ghost', 'crypt', 30, 9, 0, 0.9, 1.2, 1.2, ['caster', 'evasive']),
   E('bone_colossus', 'crypt', 260, 13, 9, 0.6, 5.5, 6.8, ['brute', 'armored'], true),
+
+  // -- Mistfen Marsh -------------------------------------------------------
+  E('bog_lurker', 'marsh', 44, 8, 3, 0.85, 1.05, 1.0, ['evasive']),
+  E('fen_toad', 'marsh', 58, 7, 2, 0.6, 1.2, 1.1, ['brute', 'regenerator']),
+  E('swamp_shade', 'marsh', 32, 9, 1, 0.95, 1.2, 1.25, ['caster', 'evasive']),
+  E('mire_serpent', 'marsh', 40, 9, 2, 1.05, 1.15, 1.1, ['swift']),
+  E('marsh_hierophant', 'marsh', 240, 12, 6, 0.8, 5.4, 6.6, ['caster', 'regenerator'], true),
 
   // -- Ember Wastes -------------------------------------------------------
   E('ember_imp', 'wastes', 23, 8, 1, 1.25, 1.0, 1.1, ['swift', 'caster']),
@@ -77,12 +91,26 @@ export const ENEMIES: EnemyDef[] = [
   E('salamander', 'wastes', 41, 7, 5, 0.9, 1.2, 1.1),
   E('cinder_drake', 'wastes', 300, 14, 11, 0.72, 6.0, 7.5, ['caster', 'brute'], true),
 
+  // -- Crystal Hollow ------------------------------------------------------
+  E('crystal_crawler', 'cavern', 38, 8, 6, 0.9, 1.05, 1.0, ['armored']),
+  E('glow_moth', 'cavern', 27, 9, 1, 1.3, 1.1, 1.15, ['swift', 'evasive']),
+  E('geode_golem', 'cavern', 72, 9, 13, 0.5, 1.35, 1.2, ['brute', 'armored']),
+  E('shard_wisp', 'cavern', 29, 10, 2, 1.05, 1.2, 1.3, ['caster']),
+  E('prism_warden', 'cavern', 290, 14, 12, 0.65, 5.8, 7.2, ['armored', 'brute'], true),
+
   // -- Frostpeak ----------------------------------------------------------
   E('frost_wolf', 'frostpeak', 28, 8, 3, 1.1, 1.0, 1.0, ['swift']),
   E('ice_shard', 'frostpeak', 25, 9, 1, 1.0, 1.05, 1.15, ['caster']),
   E('snow_yeti', 'frostpeak', 64, 10, 8, 0.55, 1.35, 1.2, ['brute']),
   E('frost_mage', 'frostpeak', 31, 10, 2, 0.85, 1.25, 1.35, ['caster']),
   E('frost_titan', 'frostpeak', 340, 15, 14, 0.6, 6.4, 8.0, ['armored', 'brute'], true),
+
+  // -- Skyreach Isles ------------------------------------------------------
+  E('gale_harrier', 'skyreach', 33, 10, 2, 1.25, 1.05, 1.0, ['swift', 'evasive']),
+  E('cloud_ray', 'skyreach', 48, 9, 5, 0.85, 1.2, 1.1),
+  E('storm_herald', 'skyreach', 36, 11, 3, 0.95, 1.25, 1.35, ['caster']),
+  E('sky_sentinel', 'skyreach', 66, 10, 11, 0.7, 1.35, 1.2, ['armored']),
+  E('tempest_roc', 'skyreach', 360, 15, 11, 0.72, 6.6, 8.3, ['swift', 'brute'], true),
 
   // -- Abyssal Depths -----------------------------------------------------
   E('deep_lurker', 'abyss', 37, 9, 4, 1.0, 1.0, 1.05, ['evasive']),
@@ -91,12 +119,26 @@ export const ENEMIES: EnemyDef[] = [
   E('angler_horror', 'abyss', 36, 9, 3, 1.15, 1.15, 1.1, ['swift', 'caster']),
   E('leviathan', 'abyss', 380, 16, 13, 0.68, 6.8, 8.6, ['brute', 'caster'], true),
 
+  // -- Crimson Necropolis --------------------------------------------------
+  E('bone_legionnaire', 'necropolis', 52, 11, 9, 0.85, 1.05, 1.05, ['armored']),
+  E('blood_acolyte', 'necropolis', 38, 12, 3, 0.95, 1.25, 1.4, ['caster']),
+  E('grave_titan', 'necropolis', 78, 11, 13, 0.55, 1.35, 1.2, ['brute', 'armored']),
+  E('carrion_wing', 'necropolis', 34, 12, 2, 1.3, 1.15, 1.1, ['swift', 'evasive']),
+  E('crimson_lich', 'necropolis', 420, 16, 12, 0.78, 7.0, 9.0, ['caster', 'regenerator'], true),
+
   // -- Shattered Spire ----------------------------------------------------
   E('arcane_sentry', 'spire', 61, 9, 14, 0.7, 1.05, 1.1, ['armored']),
   E('void_acolyte', 'spire', 34, 12, 3, 0.95, 1.25, 1.35, ['caster']),
   E('mirror_knight', 'spire', 55, 10, 12, 0.85, 1.3, 1.2, ['armored', 'evasive']),
   E('rune_wisp', 'spire', 27, 10, 1, 1.3, 1.1, 1.2, ['swift', 'caster', 'evasive']),
   E('archmagus', 'spire', 400, 17, 12, 0.8, 7.2, 9.4, ['caster', 'regenerator'], true),
+
+  // -- The Dreamveil -------------------------------------------------------
+  E('dream_eater', 'dreamveil', 42, 12, 5, 1.0, 1.1, 1.15, ['caster', 'evasive']),
+  E('lucid_mirror', 'dreamveil', 68, 11, 13, 0.8, 1.3, 1.2, ['armored', 'evasive']),
+  E('nightmare_steed', 'dreamveil', 47, 13, 5, 1.2, 1.2, 1.15, ['swift', 'brute']),
+  E('veil_weaver', 'dreamveil', 40, 13, 4, 0.9, 1.3, 1.4, ['caster']),
+  E('the_dreamer', 'dreamveil', 440, 17, 13, 0.82, 7.6, 10.2, ['caster', 'regenerator', 'brute'], true),
 
   // -- Aether Throne ------------------------------------------------------
   E('void_reaver', 'throne', 45, 11, 6, 0.95, 1.1, 1.15, ['caster']),

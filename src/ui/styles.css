@@ -476,7 +476,7 @@ h3 { font-size: 15px; }
 
 .cooldowns { display: flex; gap: 5px; }
 .cooldown {
-  position: relative; width: 44px; height: 44px;
+  position: relative; width: 40px; height: 40px;
   border-radius: 50%;
   border: var(--ink-w) solid var(--line);
   background: var(--panel-2);
@@ -512,9 +512,10 @@ h3 { font-size: 15px; }
 .battle-controls {
   flex: 0 0 auto;
   display: flex; gap: 8px;
-  padding: 10px var(--gap);
+  padding: 7px var(--gap);
   background: var(--ink);
 }
+.battle-controls .btn { padding: 7px 10px; font-size: 13px; }
 .battle-controls > * { flex: 1 1 0; }
 
 /* -- zone list ------------------------------------------------------------ */
@@ -1193,8 +1194,8 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   /* Sized to the scene rather than to the screen: the artwork occupies a band
      around the horizon, and a taller stage only buys more empty sky. Shorter
      also brings the gear grid up into view without scrolling. */
-  height: min(38vh, 300px);
-  min-height: 190px;
+  height: min(31vh, 258px);
+  min-height: 172px;
 }
 .home-body {
   display: flex; flex-direction: column; gap: var(--gap);
@@ -1209,12 +1210,12 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .gear-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
   justify-items: center;
 }
 .gear-cell {
-  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
-  width: 100%; max-width: 66px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 1px;
+  width: 100%; max-width: 54px;
 }
 .gear-cell .item-cell { width: 100%; }
 /* At tile size the bare outlined number sat half behind the icon and half
@@ -1289,8 +1290,8 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 /* Ability buttons carry their name, so the row reads as a kit rather than as
    decoration. Two lines at most: the names are short and the stage is not. */
 .cooldown-slot {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  width: 52px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  width: 48px;
 }
 .cd-name {
   font-size: 9px; font-weight: 800; line-height: 1.1; text-align: center;
@@ -1437,8 +1438,8 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
      and then squashed them to four pixels. */
   flex: 0 0 auto;
   justify-content: center;
-  margin: var(--gap) var(--gap) 0;
-  padding: 8px 10px 6px;
+  margin: 8px var(--gap) 0;
+  padding: 6px 8px 4px;
   background: var(--slate);
   border: var(--ink-w) solid var(--line);
   border-radius: var(--radius);
@@ -1481,3 +1482,68 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .item-row .delta { font-weight: 800; }
 .item-row .delta.up { color: var(--heal); }
 .item-row .delta.down { color: var(--blood); }
+
+/* ==========================================================================
+   supply caches
+   --------------------------------------------------------------------------
+   The one thing on the home screen that fills up and then waits. It is loud
+   on purpose when it is ready: the whole point of a cache is that it is
+   noticed from across the room.
+   ========================================================================== */
+.chest-strip {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 9px;
+  border-radius: var(--radius);
+  border: var(--ink-w) solid var(--line);
+  background: var(--slate);
+  box-shadow: var(--drop);
+  cursor: default;
+}
+.chest-strip.ready {
+  background: linear-gradient(180deg, #f5c542 0%, #e0a018 100%);
+  cursor: pointer;
+  animation: chest-nudge 1.6s ease-in-out infinite;
+}
+@keyframes chest-nudge {
+  0%, 88%, 100% { transform: none; }
+  92% { transform: translateY(-2px) rotate(-1deg); }
+  96% { transform: translateY(-1px) rotate(1deg); }
+}
+@media (prefers-reduced-motion: reduce) { .chest-strip.ready { animation: none; } }
+.chest-icon { flex: 0 0 auto; width: 26px; height: 26px; display: grid; place-items: center; }
+.chest-icon img { width: 100%; height: 100%; }
+.chest-body { flex: 1 1 auto; min-width: 0; }
+.chest-line {
+  font-size: 12px; font-weight: 800; color: #fff;
+  -webkit-text-stroke: 2.5px var(--line); paint-order: stroke fill;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chest-bar {
+  margin-top: 3px; height: 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: rgba(20,26,40,0.34);
+  overflow: hidden;
+}
+.chest-fill { height: 100%; background: var(--gold); transition: width 0.2s linear; }
+.chest-strip.ready .chest-fill { background: #fff6d8; }
+.chest-count {
+  flex: 0 0 auto;
+  font-size: 12px; font-weight: 800; color: #fff;
+  -webkit-text-stroke: 2.5px var(--line); paint-order: stroke fill;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The prize card inside the opened-cache dialog. */
+.chest-prize { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.chest-prize .item-cell { width: 56px; flex: 0 0 auto; }
+.chest-prize .name { font-size: 14px; font-weight: 800; }
+
+/* On a phone the whole loop - stage, abilities, controls, stats, cache and the
+   worn nine - has to clear the fold, or the player is scrolling to reach their
+   own equipment. These are the last few pixels of that budget. */
+@media (max-width: 560px) {
+  .home-body { gap: 7px; padding: 7px; }
+  .gear-cell .slot-name { font-size: 9px; }
+}

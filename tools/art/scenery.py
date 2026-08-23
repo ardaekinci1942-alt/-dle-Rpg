@@ -29,7 +29,9 @@ SCENE_INK = hex_to_rgba("#1d2334", 245)
 GROUND_PROP: dict[str, str] = {
     "meadows": "#7fd8ff", "thornwood": "#e86a86", "crypt": "#e8e2cf",
     "wastes": "#8a6a58", "frostpeak": "#c8dcf0", "abyss": "#ffd27a",
-    "spire": "#c89aff", "throne": "#ff7ae8",
+    "spire": "#c89aff", "throne": "#ff7ae8", "dunes": "#ffe08a",
+    "marsh": "#a8ff7a", "cavern": "#7fffe8", "skyreach": "#fff0c0",
+    "necropolis": "#ff8a9a", "dreamveil": "#a8ffe8",
 }
 
 
@@ -117,7 +119,7 @@ def make_sky(zone: str) -> Canvas:
     # Stars belong to the zones that are actually at night, not to every zone
     # whose sky happens to be dark - the Ember Wastes are lit by a volcano at
     # midday and had a starfield over it.
-    night = zone in ("crypt", "abyss", "spire", "throne")
+    night = zone in ("crypt", "abyss", "spire", "throne", "cavern", "necropolis", "dreamveil")
     dark = night
     if night:
         for _ in range(90):
@@ -167,6 +169,8 @@ def make_sky(zone: str) -> Canvas:
 LANDMARK: dict[str, str] = {
     "meadows": "hills", "thornwood": "forest", "crypt": "spires", "wastes": "volcano",
     "frostpeak": "peaks", "abyss": "trench", "spire": "tower", "throne": "tower",
+    "dunes": "hills", "marsh": "forest", "cavern": "spires", "skyreach": "peaks",
+    "necropolis": "spires", "dreamveil": "tower",
 }
 
 
@@ -292,6 +296,8 @@ def make_mid(zone: str) -> Canvas:
     props = {
         "meadows": "mushroom", "thornwood": "tree", "crypt": "grave", "wastes": "rock",
         "frostpeak": "rock", "abyss": "coral", "spire": "crystal", "throne": "crystal",
+        "dunes": "rock", "marsh": "mushroom", "cavern": "crystal", "skyreach": "rock",
+        "necropolis": "grave", "dreamveil": "crystal",
     }[zone]
     # Two kinds of prop, not one: the zone's signature piece plus the trees
     # that stand behind it. A band with a single repeated shape reads as
@@ -299,6 +305,8 @@ def make_mid(zone: str) -> Canvas:
     second = {
         "meadows": "tree", "thornwood": "mushroom", "crypt": "tree", "wastes": "crystal",
         "frostpeak": "tree", "abyss": "mushroom", "spire": "rock", "throne": "rock",
+        "dunes": "crystal", "marsh": "tree", "cavern": "rock", "skyreach": "crystal",
+        "necropolis": "tree", "dreamveil": "coral",
     }[zone]
 
     layer = Canvas(BAND_W, MID_H, ART_SCALE)
@@ -393,7 +401,9 @@ def make_ground(zone: str) -> Canvas:
     small = {
         "meadows": "toadstool", "thornwood": "toadstool", "crypt": "bone",
         "wastes": "stone", "frostpeak": "stone", "abyss": "shell",
-        "spire": "shard", "throne": "shard",
+        "spire": "shard", "throne": "shard", "dunes": "stone",
+        "marsh": "toadstool", "cavern": "shard", "skyreach": "stone",
+        "necropolis": "bone", "dreamveil": "shard",
     }[zone]
     cap = ramp(GROUND_PROP[zone]).base
     stalk = ramp("#f2f6ff").base
@@ -447,6 +457,8 @@ def make_frame(zone: str) -> Canvas:
     kind = {
         "meadows": "leaves", "thornwood": "leaves", "crypt": "stone", "wastes": "stone",
         "frostpeak": "stone", "abyss": "leaves", "spire": "shard", "throne": "shard",
+        "dunes": "stone", "marsh": "leaves", "cavern": "shard", "skyreach": "stone",
+        "necropolis": "stone", "dreamveil": "shard",
     }[zone]
 
     # The left edge grows rightwards and the right edge grows leftwards, so

@@ -36,16 +36,28 @@ export const ZONES: ZoneDef[] = [
     killsPerStage: 16, stages: 10, reward: 1.0, accent: '#7fc46b' },
   { id: 'thornwood', label: 'zone.thornwood', levelReq: 8, baseLevel: 8, levelPerStage: 1,
     killsPerStage: 18, stages: 10, reward: 1.6, accent: '#5c9a6a' },
+  { id: 'dunes', label: 'zone.dunes', levelReq: 13, baseLevel: 13, levelPerStage: 1,
+    killsPerStage: 19, stages: 10, reward: 2.0, accent: '#e8c46a' },
   { id: 'crypt', label: 'zone.crypt', levelReq: 18, baseLevel: 18, levelPerStage: 2,
     killsPerStage: 20, stages: 10, reward: 2.6, accent: '#9b8ad6' },
+  { id: 'marsh', label: 'zone.marsh', levelReq: 25, baseLevel: 25, levelPerStage: 2,
+    killsPerStage: 21, stages: 10, reward: 3.4, accent: '#6fae7a' },
   { id: 'wastes', label: 'zone.wastes', levelReq: 32, baseLevel: 32, levelPerStage: 2,
     killsPerStage: 22, stages: 12, reward: 4.2, accent: '#f2803c' },
+  { id: 'cavern', label: 'zone.cavern', levelReq: 41, baseLevel: 41, levelPerStage: 2,
+    killsPerStage: 23, stages: 12, reward: 5.4, accent: '#5fd8c8' },
   { id: 'frostpeak', label: 'zone.frostpeak', levelReq: 50, baseLevel: 50, levelPerStage: 3,
     killsPerStage: 24, stages: 12, reward: 6.8, accent: '#7fd4f0' },
+  { id: 'skyreach', label: 'zone.skyreach', levelReq: 62, baseLevel: 62, levelPerStage: 3,
+    killsPerStage: 25, stages: 12, reward: 8.8, accent: '#8fc4ff' },
   { id: 'abyss', label: 'zone.abyss', levelReq: 74, baseLevel: 74, levelPerStage: 3,
     killsPerStage: 26, stages: 14, reward: 11.0, accent: '#3fd0e8' },
+  { id: 'necropolis', label: 'zone.necropolis', levelReq: 88, baseLevel: 88, levelPerStage: 3,
+    killsPerStage: 27, stages: 14, reward: 14.2, accent: '#e0576a' },
   { id: 'spire', label: 'zone.spire', levelReq: 104, baseLevel: 104, levelPerStage: 4,
     killsPerStage: 28, stages: 14, reward: 18.0, accent: '#b07ff0' },
+  { id: 'dreamveil', label: 'zone.dreamveil', levelReq: 121, baseLevel: 121, levelPerStage: 4,
+    killsPerStage: 29, stages: 14, reward: 23.0, accent: '#7fe0c8' },
   { id: 'throne', label: 'zone.throne', levelReq: 140, baseLevel: 140, levelPerStage: 5,
     killsPerStage: 30, stages: 20, reward: 30.0, accent: '#ff5ce0' },
 ];
@@ -56,7 +68,7 @@ export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map(
 // the endless ladder
 // --------------------------------------------------------------------------
 /**
- * After the eight authored zones the road keeps going.
+ * After the authored zones the road keeps going.
  *
  * The story ends at the Throne, and that ending stays where it is - but an
  * idle game that stops having somewhere to walk is an idle game that stops.
@@ -65,7 +77,7 @@ export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map(
  * banner. A player who wants to see how far the road goes can keep going
  * until the level cap, which is thousands of levels away.
  */
-export const ENDLESS_FIRST = ZONES.length + 1;   // the Throne is chapter 8
+export const ENDLESS_FIRST = ZONES.length + 1;   // the Throne is the last chapter
 export const ENDLESS_STAGES = 25;
 /** Enemy level at the first endless chapter, and how far each chapter climbs. */
 export const ENDLESS_BASE = 250;
@@ -123,7 +135,7 @@ export function zoneById(id: string): ZoneDef | undefined {
 /**
  * Where a zone sits in the running order.
  *
- * Authored zones are 0..7 and endless chapters continue from there, so the
+ * Authored zones come first and endless chapters continue from there, so the
  * same comparison that gates travel and tracks the furthest point reached
  * works either side of the Throne.
  */
