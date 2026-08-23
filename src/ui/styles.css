@@ -1136,12 +1136,37 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 }
 .dungeon .title img { width: 22px; height: 22px; -webkit-text-stroke: 0; }
 .dungeon .body { flex: 1 1 auto; min-width: 0; }
-.dungeon .side { flex: 0 0 auto; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.dungeon .side {
+  flex: 0 0 auto; width: 96px;
+  display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+}
 .dungeon .keys {
   display: flex; align-items: center; justify-content: center; gap: 4px;
   font-size: 13px; font-weight: 800; color: #fff;
   -webkit-text-stroke: 3px var(--line); paint-order: stroke fill;
 }
+/* Without an explicit size the key rendered at the source art's own
+   resolution and filled the whole card, pushing the Enter button out through
+   the bottom edge - which is what an overflow:hidden card does with an
+   oversized child. */
+.dungeon .keys img { width: 20px; height: 20px; -webkit-text-stroke: 0; }
+.dungeon .side .btn { width: 100%; }
+
+/* The guardian's portrait, on a darkened disc so a pale creature still reads
+   against a bright card. */
+.dungeon .portrait {
+  flex: 0 0 auto;
+  width: 72px; height: 72px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: var(--ink-w) solid var(--line);
+  background: radial-gradient(circle at 50% 42%,
+    rgba(255,255,255,0.30) 0%, rgba(20,26,40,0.34) 78%);
+  box-shadow: inset 0 -3px 0 rgba(20,26,40,0.22);
+  overflow: hidden;
+}
+.dungeon .sub.good { color: #d6ffd9; }
+.dungeon .sub.bad { color: #ffd0d6; }
 .dungeon .sub {
   font-size: 11.5px; font-weight: 700; color: #fff;
   -webkit-text-stroke: 2.5px var(--line); paint-order: stroke fill;
@@ -1176,14 +1201,32 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   padding: var(--gap);
 }
 
-/* The worn nine, three across, with the slot named under each tile. */
+/* The worn nine, five across, with the slot named under each tile.
+   Three across meant a 120px tile on a phone and a panel taller than the
+   screen: the player had to scroll their own equipment. Five across at a
+   capped tile size puts all nine in two rows, which is the whole point of
+   having them on the home screen at all. */
 .gear-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  justify-items: center;
 }
-.gear-cell { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.gear-cell {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  width: 100%; max-width: 66px;
+}
 .gear-cell .item-cell { width: 100%; }
+/* At tile size the bare outlined number sat half behind the icon and half
+   under the border. A pill lifts it clear of both. */
+.gear-cell .item-cell .ilvl {
+  left: auto; right: 2px; bottom: 2px;
+  padding: 0 4px;
+  font-size: 10.5px; -webkit-text-stroke: 0;
+  border-radius: 999px;
+  background: var(--line);
+}
+.gear-cell .item-cell img { width: 72%; height: 72%; margin-bottom: 4px; }
 .gear-cell .slot-name {
   font-size: 10px; font-weight: 700; text-align: center;
   color: var(--text-faint);
@@ -1402,3 +1445,39 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   box-shadow: var(--drop);
 }
 .home > .cooldowns:empty { display: none; }
+
+/* ==========================================================================
+   the bag, as a list
+   --------------------------------------------------------------------------
+   A grid of icons is dense and unreadable: every tile is the same size and
+   carries a number nobody can rank. A row carries the name, what it goes on,
+   what it rolls at, and what it would gain or cost against the piece already
+   worn - which is the only question being asked of the bag.
+   ========================================================================== */
+.item-list { display: flex; flex-direction: column; gap: 6px; }
+.item-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--radius);
+  border: var(--ink-w) solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--drop);
+  cursor: pointer;
+}
+.item-row:active { transform: translateY(1px); box-shadow: none; }
+/* A stripe of the rarity down the leading edge, so a scrolled list still
+   reads as sorted without the player parsing six colour words. */
+.item-row { border-left: 6px solid var(--slot, #b9c2d0); }
+.item-row > .item-cell { width: 48px; flex: 0 0 auto; }
+.item-row > .item-cell .ilvl { display: none; }
+.item-row .meta { flex: 1 1 auto; min-width: 0; }
+.item-row .name {
+  font-size: 13.5px; font-weight: 800;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.item-row .name .lock { margin-right: 3px; font-size: 11px; }
+.item-row .score { flex: 0 0 auto; text-align: right; }
+.item-row .score .num { font-size: 13px; font-weight: 800; color: var(--text); }
+.item-row .delta { font-weight: 800; }
+.item-row .delta.up { color: var(--heal); }
+.item-row .delta.down { color: var(--blood); }

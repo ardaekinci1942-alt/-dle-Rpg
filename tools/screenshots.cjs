@@ -141,7 +141,7 @@ async function tap(page, locator) {
   await dismiss(page);
   await page.locator('.tab[data-tab="inventory"]').click();
   await page.waitForTimeout(500);
-  await page.locator('.item-grid .item-cell').first().click();
+  await page.locator('.item-list .item-row').first().click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/23-item-detail.png` });
   const closeDetail = page.locator('.modal-head .btn.ghost');

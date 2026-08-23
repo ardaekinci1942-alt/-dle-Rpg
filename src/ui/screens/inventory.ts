@@ -104,11 +104,8 @@ export class InventoryScreen {
       ),
 
       items.length
-        ? h('div', { class: 'item-grid' },
-            ...items.map((item) => itemCell(item, {
-              upgrade: this.isUpgrade(item),
-              onClick: () => this.openItem(item),
-            })))
+        ? h('div', { class: 'item-list' },
+            ...items.map((item) => this.row(item)))
         : h('div', { class: 'panel center dim' }, t('bag.empty')),
 
       h('div', { class: 'panel' },
@@ -120,6 +117,43 @@ export class InventoryScreen {
               onclick: () => this.bulkSell(rarity),
             }, t('bag.sellAll', { rarity: tKey(`rarity.${rarity}`) }))),
         ),
+      ),
+    );
+  }
+
+  /**
+   * One item, as a line you can read.
+   *
+   * A grid of anonymous icons sorts perfectly well and tells the player
+   * nothing: eleven tinted squares with a number in the corner are eleven
+   * unknowns however carefully they are ordered. The name, the slot and the
+   * score against what is already worn are what make a bag a bag.
+   */
+  private row(item: Item): HTMLElement {
+    const base = BASE_BY_ID[item.base];
+    const rival = this.equippedRival(item);
+    const score = itemScore(item);
+    const delta = rival ? score - itemScore(rival) : score;
+
+    return h('div', {
+      class: `item-row rarity-${item.rarity}`,
+      onclick: () => this.openItem(item),
+    },
+      itemCell(item, { upgrade: this.isUpgrade(item) }),
+      h('div', { class: 'meta' },
+        h('div', { class: `name text-${item.rarity}` },
+          item.locked ? h('span', { class: 'lock' }, '\u{1F512}') : null,
+          itemName(item)),
+        h('div', { class: 'tiny faint' },
+          `${tKey(`slot.${base?.slot ?? 'weapon'}`)} \u00b7 ${
+            tKey(`rarity.${item.rarity}`)} \u00b7 ${t('ui.ilvl', { level: item.ilvl })}`),
+      ),
+      h('div', { class: 'score' },
+        h('div', { class: 'num' }, fmt(score, 0)),
+        // Against the piece it would replace, not against nothing: "+4,200"
+        // is a decision, "18,400" is trivia.
+        h('div', { class: `tiny delta ${delta >= 0 ? 'up' : 'down'}` },
+          `${delta >= 0 ? '+' : ''}${fmt(delta, 0)}`),
       ),
     );
   }

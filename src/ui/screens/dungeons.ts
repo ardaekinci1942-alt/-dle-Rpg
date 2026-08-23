@@ -12,7 +12,7 @@ import type { Game } from '../../game/game';
 import { dungeonUnlocked, forecast, keysLeft, payoutFor, refreshKeys, runDungeon } from '../../game/dungeons';
 import { t, tKey } from '../../i18n';
 import { h, pixelImg } from '../dom';
-import { iconUrl, openModal, toast, zoneTitle } from '../components';
+import { iconUrl, openModal, spriteFace, toast, zoneTitle } from '../components';
 
 /** Card tints, so four dailies read apart at a glance the way the zones do. */
 const CARD_TINT: Record<string, string> = {
@@ -40,15 +40,18 @@ export function dungeonsPanel(game: Game, redraw: () => void): HTMLElement[] {
         class: `dungeon ${open ? '' : 'locked'}`,
         style: `--card:${CARD_TINT[def.id] ?? '#cbd4e0'}`,
       },
+        // The guardian, life size. Everything else on the card is a number
+        // about it, and a number about nothing is what these cards used to be.
+        h('div', { class: 'portrait' }, spriteFace(def.guardian, 64)),
         h('div', { class: 'body' },
           h('div', { class: 'title' }, pixelImg(iconUrl(def.icon), ''), tKey(def.label)),
-          h('div', { class: 'sub' }, open
-            ? t('dungeon.level', { level: shot.level, zone: zoneTitle(def.zone) })
-            : t('dungeon.locked', { level: def.levelReq })),
+          h('div', { class: 'sub' }, `${tKey(`enemy.${def.guardian}`)} \u00b7 ${
+            open ? t('dungeon.level', { level: shot.level, zone: zoneTitle(def.zone) })
+                 : t('dungeon.locked', { level: def.levelReq })}`),
           h('div', { class: 'sub' },
             `${t('dungeon.pays')} ${fmt(pay.amount, 0)} ${t(`mat.${def.reward}` as never)}`),
           open
-            ? h('div', { class: 'sub' }, shot.clears
+            ? h('div', { class: `sub ${shot.clears ? 'good' : 'bad'}` }, shot.clears
                 ? t('dungeon.clears', { time: shot.timeToKill.toFixed(1) })
                 : t('dungeon.tooStrong'))
             : h('span', {}),

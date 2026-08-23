@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Rng } from '../src/core/rng';
+import { ENEMY_BY_ID } from '../src/data/enemies';
 import { DUNGEONS, DUNGEON_BY_ID, dungeonDay } from '../src/data/dungeons';
 import {
   ENDLESS_FIRST, ZONES, endlessId, enemyLevel, makeEndlessZone, nextZoneId, powerCurve,
@@ -159,6 +160,14 @@ describe('companions', () => {
 });
 
 describe('dungeons', () => {
+  it('every dungeon has a guardian from the bestiary', () => {
+    // A daily whose guardian is not a real creature is a coloured rectangle
+    // with a number on it; the card cannot draw what does not exist.
+    for (const def of DUNGEONS) {
+      expect(ENEMY_BY_ID[def.guardian], `${def.id} guardian`).toBeDefined();
+    }
+  });
+
   it('hands out keys once a day and not again until it rolls over', () => {
     const { state } = fresh(1);
     const monday = Date.UTC(2026, 0, 5, 12);

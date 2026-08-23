@@ -23,6 +23,15 @@ export interface DungeonDef {
   /** The zone whose backdrop and palette the card is drawn with. */
   zone: string;
   icon: string;
+  /**
+   * The creature standing in the way, by bestiary id.
+   *
+   * A dungeon card without one is a coloured rectangle with a number on it:
+   * the player is being asked to spend a key on nothing they can picture. The
+   * sprite is cut out of the creature's own animation strip, so a guardian
+   * costs no new art.
+   */
+  guardian: string;
   reward: DungeonReward;
   /** Character level the dungeon opens at. */
   levelReq: number;
@@ -51,22 +60,22 @@ export interface DungeonDef {
 export const DUNGEONS: DungeonDef[] = [
   {
     id: 'anvil_thief', label: 'dungeon.anvilThief', blurb: 'dungeon.anvilThief.desc',
-    zone: 'meadows', icon: 'mace', reward: 'dust', levelReq: 5, keys: 2,
+    zone: 'meadows', icon: 'mace', guardian: 'bandit_chief', reward: 'dust', levelReq: 5, keys: 2,
     hp: 420, attack: 12, armor: 5, speed: 0.8, timeLimit: 60, payout: 260,
   },
   {
     id: 'ghost_town', label: 'dungeon.ghostTown', blurb: 'dungeon.ghostTown.desc',
-    zone: 'crypt', icon: 'shard', reward: 'essence', levelReq: 18, keys: 2,
+    zone: 'crypt', icon: 'shard', guardian: 'wailing_ghost', reward: 'essence', levelReq: 18, keys: 2,
     hp: 470, attack: 12, armor: 7, speed: 0.8, timeLimit: 75, payout: 55,
   },
   {
     id: 'the_swarm', label: 'dungeon.theSwarm', blurb: 'dungeon.theSwarm.desc',
-    zone: 'thornwood', icon: 'lootbox', reward: 'eggs', levelReq: 30, keys: 2,
+    zone: 'thornwood', icon: 'lootbox', guardian: 'giant_spider', reward: 'eggs', levelReq: 30, keys: 2,
     hp: 560, attack: 13, armor: 6, speed: 1.0, timeLimit: 90, payout: 3,
   },
   {
     id: 'zombie_rush', label: 'dungeon.zombieRush', blurb: 'dungeon.zombieRush.desc',
-    zone: 'wastes', icon: 'potion_health', reward: 'gems', levelReq: 45, keys: 2,
+    zone: 'wastes', icon: 'potion_health', guardian: 'rotting_zombie', reward: 'gems', levelReq: 45, keys: 2,
     hp: 640, attack: 14, armor: 8, speed: 0.9, timeLimit: 110, payout: 12,
   },
 ];
