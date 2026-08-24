@@ -1,0 +1,90 @@
+{
+  "name": "aether-idle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aether Idle - 2D idle RPG for Steam, iOS and Android",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "art": "python3 tools/art/generate_art.py",
+    "balance": "vite-node tools/balance.ts",
+    "electron:dev": "VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "electron:build": "npm run build && electron-builder",
+    "electron:win": "npm run build && electron-builder --win",
+    "electron:mac": "npm run build && electron-builder --mac",
+    "electron:linux": "npm run build && electron-builder --linux",
+    "cap:sync": "npm run build && cap sync",
+    "cap:ios": "npm run build && cap sync ios && cap open ios",
+    "cap:android": "npm run build && cap sync android && cap open android",
+    "bundle": "npm run build && node tools/bundle.mjs",
+    "bundle:fragment": "npm run build && node tools/bundle.mjs --fragment",
+    "smoke": "node tools/smoke.cjs"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.5.0",
+    "@types/node": "^26.2.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.4"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.aetheridle.game",
+    "productName": "Aether Idle",
+    "copyright": "Copyright (c) 2026",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "public/icon-512.png",
+      "category": "public.app-category.games"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "icon": "public/icon-512.png",
+      "category": "Game"
+    }
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/preferences": "^8.0.1"
+  }
+}

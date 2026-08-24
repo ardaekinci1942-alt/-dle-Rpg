@@ -1,0 +1,449 @@
+{
+  "animation": {
+    "clips": [
+      {
+        "fps": 6,
+        "frames": 4,
+        "loop": true,
+        "name": "idle"
+      },
+      {
+        "fps": 10,
+        "frames": 6,
+        "loop": true,
+        "name": "walk"
+      },
+      {
+        "fps": 14,
+        "frames": 5,
+        "loop": false,
+        "name": "attack"
+      },
+      {
+        "fps": 12,
+        "frames": 2,
+        "loop": false,
+        "name": "hurt"
+      },
+      {
+        "fps": 10,
+        "frames": 5,
+        "loop": false,
+        "name": "die"
+      }
+    ],
+    "frames": 22,
+    "size": 192
+  },
+  "enemies": [
+    {
+      "boss": false,
+      "id": "green_slime",
+      "zone": "meadows"
+    },
+    {
+      "boss": false,
+      "id": "meadow_rat",
+      "zone": "meadows"
+    },
+    {
+      "boss": false,
+      "id": "wild_boar",
+      "zone": "meadows"
+    },
+    {
+      "boss": false,
+      "id": "road_bandit",
+      "zone": "meadows"
+    },
+    {
+      "boss": true,
+      "id": "bandit_chief",
+      "zone": "meadows"
+    },
+    {
+      "boss": false,
+      "id": "dire_wolf",
+      "zone": "thornwood"
+    },
+    {
+      "boss": false,
+      "id": "goblin_raider",
+      "zone": "thornwood"
+    },
+    {
+      "boss": false,
+      "id": "thorn_sprite",
+      "zone": "thornwood"
+    },
+    {
+      "boss": false,
+      "id": "giant_spider",
+      "zone": "thornwood"
+    },
+    {
+      "boss": true,
+      "id": "goblin_warlord",
+      "zone": "thornwood"
+    },
+    {
+      "boss": false,
+      "id": "dust_jackal",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "sand_creeper",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "mirage_djinn",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "husk_marauder",
+      "zone": "dunes"
+    },
+    {
+      "boss": true,
+      "id": "dune_tyrant",
+      "zone": "dunes"
+    },
+    {
+      "boss": false,
+      "id": "restless_skeleton",
+      "zone": "crypt"
+    },
+    {
+      "boss": false,
+      "id": "rotting_zombie",
+      "zone": "crypt"
+    },
+    {
+      "boss": false,
+      "id": "crypt_bat",
+      "zone": "crypt"
+    },
+    {
+      "boss": false,
+      "id": "wailing_ghost",
+      "zone": "crypt"
+    },
+    {
+      "boss": true,
+      "id": "bone_colossus",
+      "zone": "crypt"
+    },
+    {
+      "boss": false,
+      "id": "bog_lurker",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "fen_toad",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "swamp_shade",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "mire_serpent",
+      "zone": "marsh"
+    },
+    {
+      "boss": true,
+      "id": "marsh_hierophant",
+      "zone": "marsh"
+    },
+    {
+      "boss": false,
+      "id": "ember_imp",
+      "zone": "wastes"
+    },
+    {
+      "boss": false,
+      "id": "magma_golem",
+      "zone": "wastes"
+    },
+    {
+      "boss": false,
+      "id": "ash_wraith",
+      "zone": "wastes"
+    },
+    {
+      "boss": false,
+      "id": "salamander",
+      "zone": "wastes"
+    },
+    {
+      "boss": true,
+      "id": "cinder_drake",
+      "zone": "wastes"
+    },
+    {
+      "boss": false,
+      "id": "crystal_crawler",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "glow_moth",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "geode_golem",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "shard_wisp",
+      "zone": "cavern"
+    },
+    {
+      "boss": true,
+      "id": "prism_warden",
+      "zone": "cavern"
+    },
+    {
+      "boss": false,
+      "id": "frost_wolf",
+      "zone": "frostpeak"
+    },
+    {
+      "boss": false,
+      "id": "ice_shard",
+      "zone": "frostpeak"
+    },
+    {
+      "boss": false,
+      "id": "snow_yeti",
+      "zone": "frostpeak"
+    },
+    {
+      "boss": false,
+      "id": "frost_mage",
+      "zone": "frostpeak"
+    },
+    {
+      "boss": true,
+      "id": "frost_titan",
+      "zone": "frostpeak"
+    },
+    {
+      "boss": false,
+      "id": "gale_harrier",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "cloud_ray",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "storm_herald",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "sky_sentinel",
+      "zone": "skyreach"
+    },
+    {
+      "boss": true,
+      "id": "tempest_roc",
+      "zone": "skyreach"
+    },
+    {
+      "boss": false,
+      "id": "deep_lurker",
+      "zone": "abyss"
+    },
+    {
+      "boss": false,
+      "id": "kraken_spawn",
+      "zone": "abyss"
+    },
+    {
+      "boss": false,
+      "id": "abyss_siren",
+      "zone": "abyss"
+    },
+    {
+      "boss": false,
+      "id": "angler_horror",
+      "zone": "abyss"
+    },
+    {
+      "boss": true,
+      "id": "leviathan",
+      "zone": "abyss"
+    },
+    {
+      "boss": false,
+      "id": "bone_legionnaire",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "blood_acolyte",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "grave_titan",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "carrion_wing",
+      "zone": "necropolis"
+    },
+    {
+      "boss": true,
+      "id": "crimson_lich",
+      "zone": "necropolis"
+    },
+    {
+      "boss": false,
+      "id": "arcane_sentry",
+      "zone": "spire"
+    },
+    {
+      "boss": false,
+      "id": "void_acolyte",
+      "zone": "spire"
+    },
+    {
+      "boss": false,
+      "id": "mirror_knight",
+      "zone": "spire"
+    },
+    {
+      "boss": false,
+      "id": "rune_wisp",
+      "zone": "spire"
+    },
+    {
+      "boss": true,
+      "id": "archmagus",
+      "zone": "spire"
+    },
+    {
+      "boss": false,
+      "id": "dream_eater",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "lucid_mirror",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "nightmare_steed",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "veil_weaver",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": true,
+      "id": "the_dreamer",
+      "zone": "dreamveil"
+    },
+    {
+      "boss": false,
+      "id": "void_reaver",
+      "zone": "throne"
+    },
+    {
+      "boss": false,
+      "id": "fallen_seraph",
+      "zone": "throne"
+    },
+    {
+      "boss": false,
+      "id": "chaos_hound",
+      "zone": "throne"
+    },
+    {
+      "boss": false,
+      "id": "star_devourer",
+      "zone": "throne"
+    },
+    {
+      "boss": true,
+      "id": "aether_sovereign",
+      "zone": "throne"
+    }
+  ],
+  "hero": {
+    "tiers": [
+      "novice",
+      "adventurer",
+      "knight",
+      "champion"
+    ],
+    "weapons": [
+      "sword",
+      "axe",
+      "mace",
+      "dagger",
+      "spear",
+      "bow",
+      "staff"
+    ]
+  },
+  "icons": [
+    "sword",
+    "axe",
+    "mace",
+    "dagger",
+    "spear",
+    "bow",
+    "staff",
+    "shield",
+    "orb",
+    "tome",
+    "helm",
+    "chest",
+    "gloves",
+    "boots",
+    "ring",
+    "amulet",
+    "potion_health",
+    "potion_mana",
+    "elixir",
+    "scroll",
+    "gold",
+    "shard",
+    "key",
+    "lootbox"
+  ],
+  "zones": [
+    "meadows",
+    "thornwood",
+    "dunes",
+    "crypt",
+    "marsh",
+    "wastes",
+    "cavern",
+    "frostpeak",
+    "skyreach",
+    "abyss",
+    "necropolis",
+    "spire",
+    "dreamveil",
+    "throne"
+  ]
+}
