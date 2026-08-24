@@ -213,6 +213,20 @@ The deeper screens still exist for depth; nothing that matters lives only there.
 Currency chips in the top bar are buttons that jump to where that currency
 comes from.
 
+**The stage is painted once, not every frame.** The sky, the edge framing,
+the vignette and the three parallax bands do not change between frames - only
+the scroll offset does - so each is baked into an offscreen canvas and blitted
+at one to one. Rebuilding them every frame (rescaling the sky to the stage
+width, allocating a fresh radial gradient, scaling three bands with smoothing
+across the width) cost the entire frame budget: throttled to a mid-range phone
+the stage ran at fifteen frames a second, and a main thread blocked for two
+hundred milliseconds at a time drops the taps that land during it. That is
+what "I have to press the button a hundred times" is, and no amount of input
+handling fixes it. Two rules keep the cache honest: it is keyed on the zone
+*and* the stage size, and it is only sealed once the art it is baking has
+actually loaded - sealing it on the first frame cached an empty sky that never
+repaired itself.
+
 **A scene is framed, not stacked.** Five bands, not four: sky, far, mid,
 ground and a `frame` that does *not* scroll and does *not* tile - dark,
 near-silhouette foliage or rock pinned to the left and right edges of the

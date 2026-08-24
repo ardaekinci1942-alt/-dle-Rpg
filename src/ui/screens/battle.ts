@@ -47,6 +47,8 @@ export class BattleScreen {
   private chestLine = h('div', { class: 'chest-line' });
   private chestFill = h('div', { class: 'chest-fill' });
   private chestCount = h('div', { class: 'chest-count' });
+  /** What the strip currently shows, so a frame that changes nothing writes nothing. */
+  private chestSig = { line: '', width: '', count: '' };
   private raf = 0;
   private lastTime = 0;
   /** Signature of everything the overlay shows, so redraws stay rare. */
@@ -231,12 +233,21 @@ export class BattleScreen {
     if (!this.chestStripEl) return;
     const state = this.game.state;
     const waiting = chestsWaiting(state);
-    this.chestStripEl.classList.toggle('ready', waiting > 0);
-    this.chestLine.textContent = waiting > 0
+    const line = waiting > 0
       ? t('chest.waiting', { n: waiting })
       : t('chest.next', { time: fmtClock(chestEta(state)) });
-    this.chestFill.style.width = `${waiting > 0 ? 100 : Math.round(chestProgress(state) * 100)}%`;
-    this.chestCount.textContent = `${waiting} / ${CHEST_CAP}`;
+    const width = `${waiting > 0 ? 100 : Math.round(chestProgress(state) * 100)}%`;
+    const count = `${waiting} / ${CHEST_CAP}`;
+    // Only on change. Writing these three every frame replaced their text
+    // nodes sixty times a second and forced a style recalculation with them,
+    // for a countdown that ticks once a second.
+    if (line === this.chestSig.line && width === this.chestSig.width
+        && count === this.chestSig.count) return;
+    this.chestSig = { line, width, count };
+    this.chestStripEl.classList.toggle('ready', waiting > 0);
+    this.chestLine.textContent = line;
+    this.chestFill.style.width = width;
+    this.chestCount.textContent = count;
   }
 
   onShow(): void {

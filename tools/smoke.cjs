@@ -116,8 +116,15 @@ async function clearModals(page, max = 40) {
       fail('after clearing the save there is no title screen to start from');
     } else {
       await tap(page, s2);
-      // A new game resets asynchronously before the prologue is queued.
-      await page.waitForTimeout(2600);
+      // A new game resets asynchronously before the prologue is queued, and
+      // how long that takes depends on the machine. Wait for the card rather
+      // than for a number of milliseconds - a fixed sleep is how this check
+      // silently stopped testing anything twice already.
+      try {
+        await page.waitForSelector('.modal-root.open .modal-head h3', { timeout: 10000 });
+      } catch {
+        fail('no story card appeared after starting a new game');
+      }
     }
   }
   let exitsTested = 0;
@@ -242,6 +249,54 @@ async function clearModals(page, max = 40) {
   else if (leak.leaked > 0) fail(`${leak.leaked} scrim handlers left attached after the cards closed`);
   else pass(`superseded cards leave no handler behind (${leak.attached} opened, all detached)`);
   await clearModals(page);
+
+  // -- the stage runs at phone speed ---------------------------------------
+  // A main thread blocked for two hundred milliseconds at a time drops the
+  // taps that land during it, and that is what "I have to press it a hundred
+  // times" actually is. Throttled to a mid-range phone, the stage was running
+  // at fifteen frames a second because the sky, the edge framing, the
+  // vignette and three scaled parallax bands were rebuilt every frame.
+  await clearModals(page);
+  await tap(page, page.locator('.tab[data-tab="battle"]'));
+  await page.waitForTimeout(600);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.waitForTimeout(700);
+  const pace = await page.evaluate(() => new Promise((resolve) => {
+    const times = []; let last = performance.now();
+    const tick = (now) => {
+      times.push(now - last); last = now;
+      if (times.length < 90) requestAnimationFrame(tick);
+      else { const s = [...times].sort((a, b) => a - b);
+             resolve({ median: s[45], p90: s[81] }); }
+    };
+    requestAnimationFrame(tick);
+  }));
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  // 40ms median is 25fps: sluggish but responsive. Past that, taps start
+  // disappearing into blocked frames.
+  if (pace.median > 40) {
+    fail(`at phone-class CPU the stage runs at ${(1000 / pace.median).toFixed(0)}fps `
+      + `(median frame ${pace.median.toFixed(0)}ms)`);
+  } else {
+    pass(`stage holds ${(1000 / pace.median).toFixed(0)}fps at 4x CPU throttling`);
+  }
+
+  // -- the backdrop is actually drawn --------------------------------------
+  // The layer cache is sealed once and reused. Sealing it before the art has
+  // loaded cached an empty sky, and the stage kept a flat navy void above the
+  // treeline for the rest of the session.
+  const skyPainted = await page.evaluate(() => {
+    const c = document.querySelector('#stage');
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const d = ctx.getImageData(Math.round(c.width * 0.5), Math.round(c.height * 0.12), 1, 1).data;
+    // The fallback void is #141122; any real sky is brighter than that.
+    return d[0] + d[1] + d[2];
+  });
+  if (skyPainted === null) fail('no stage canvas to sample');
+  else if (skyPainted < 120) fail(`the sky is not drawn (sampled brightness ${skyPainted})`);
+  else pass('the backdrop is painted, not a cached blank');
 
   // -- the speed control does not bury the screen --------------------------
   // At a thousand times speed the hero crosses a zone every few seconds. Every

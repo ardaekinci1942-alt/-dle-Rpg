@@ -639,6 +639,28 @@ export class BattleStage {
    */
   chests = 0;
 
+  /**
+   * Pre-rendered layers.
+   *
+   * The sky, the edge framing and the vignette do not change from frame to
+   * frame - only the scroll offset does - yet each was being rebuilt every
+   * frame: the sky rescaled to the stage width with smoothing on, the frame
+   * image drawn twice at a computed size, and a fresh radial gradient
+   * allocated. On a phone that is the whole frame budget. Measured at four
+   * times CPU throttling the stage ran at fifteen frames a second, and a main
+   * thread blocked for two hundred milliseconds at a time drops the taps that
+   * land during it - which is what "I have to press it a hundred times" is.
+   *
+   * Each is painted once and reused until the stage is resized or the zone
+   * changes.
+   */
+  private layerKey = '';
+  /** Parallax bands pre-scaled to the space they cover, keyed by asset path. */
+  private bands = new Map<string, { canvas: HTMLCanvasElement; tile: number; tall: number }>();
+  private skyLayer: HTMLCanvasElement | null = null;
+  /** Edge framing and vignette, together: one blit rather than two. */
+  private overlayLayer: HTMLCanvasElement | null = null;
+
   /** Canvas pixels per logical unit, so a DOM click can be put in stage space. */
   get pixelScale(): number { return this.scale; }
   private chestBox: { x: number; y: number; r: number } | null = null;
@@ -762,29 +784,88 @@ export class BattleStage {
     ctx.globalAlpha = 1;
   }
 
+  /** Repaints the cached layers when the stage or the zone changes. */
+  private buildLayers(art: string): void {
+    const key = `${art}|${this.w}x${this.h}|${this.groundY}`;
+    if (key === this.layerKey) return;
+    const g = this.groundY;
+
+    // -- sky ---------------------------------------------------------------
+    const sky = getImage(zoneBand(art, 'sky'));
+    const frameImg = getImage(zoneBand(art, 'frame'));
+    // Only seal the cache once the art it is baking is actually loaded. The
+    // first frame runs before the assets arrive, and caching that produced a
+    // stage with no sky at all - a flat navy void above the treeline that
+    // never repaired itself, because the key matched from then on.
+    this.layerKey = sky && frameImg ? key : '';
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = Math.max(1, this.w);
+    skyCanvas.height = Math.max(1, this.h);
+    const sc = skyCanvas.getContext('2d');
+    if (sc) {
+      if (sky) {
+        // Fit to width and sit the bottom edge on the horizon. Stretching to
+        // the full stage squashes the sun into an ellipse on a portrait phone;
+        // cover-fitting crops it out entirely.
+        sc.imageSmoothingEnabled = true;
+        const dh = Math.ceil(sky.height * (this.w / sky.width));
+        const top = g + 6 - dh;
+        sc.drawImage(sky, 0, top, this.w, dh);
+        if (top > 0) sc.drawImage(sky, 0, 0, sky.width, 1, 0, 0, this.w, top + 1);
+      } else {
+        sc.fillStyle = '#141122';
+        sc.fillRect(0, 0, this.w, this.h);
+      }
+    }
+    this.skyLayer = skyCanvas;
+
+    // -- edge framing and vignette ----------------------------------------
+    const frameCanvas = document.createElement('canvas');
+    frameCanvas.width = Math.max(1, this.w);
+    frameCanvas.height = Math.max(1, this.h);
+    const fc = frameCanvas.getContext('2d');
+    const img = frameImg;
+    if (fc && img) {
+      // Full stage height and a capped width, rather than the source's own
+      // aspect. Height, because anything short leaves a hard horizontal cut
+      // across the sky where the band ends; capped width, because the frame
+      // is a border and a border that grows with the window eventually closes
+      // over the fight.
+      const half = Math.min(this.w * 0.2, 110);
+      fc.imageSmoothingEnabled = true;
+      fc.globalAlpha = 0.94;
+      fc.drawImage(img, 0, 0, img.width / 2, img.height, 0, 0, half, this.h);
+      fc.drawImage(img, img.width / 2, 0, img.width / 2, img.height,
+        this.w - half, 0, half, this.h);
+    }
+
+    // The vignette is painted into the same canvas as the framing: they are
+    // both static overlays drawn back to back, and one full-screen blit is
+    // half the cost of two.
+    const vc = fc;
+    if (vc) {
+      vc.globalAlpha = 1;
+      const vg = vc.createRadialGradient(
+        this.w / 2, this.h * 0.52, Math.min(this.w, this.h) * 0.28,
+        this.w / 2, this.h * 0.52, Math.max(this.w, this.h) * 0.72);
+      vg.addColorStop(0, 'rgba(12,14,24,0)');
+      vg.addColorStop(1, 'rgba(12,14,24,0.26)');
+      vc.fillStyle = vg;
+      vc.fillRect(0, 0, this.w, this.h);
+    }
+    this.overlayLayer = fc ? frameCanvas : null;
+  }
+
   private drawBackground(zoneId: string): void {
     const ctx = this.ctx;
     const zone = zoneById(zoneId) ?? ZONES[0];
     // Generated chapters borrow an authored zone's backdrop; the art id is not
     // the zone id past the Throne.
     const art = zoneArt(zone.id);
+    this.buildLayers(art);
     const g = this.groundY;
 
-    const sky = getImage(zoneBand(art, 'sky'));
-    if (sky) {
-      // Fit to width and sit the bottom edge on the horizon. Stretching to the
-      // full stage squashes the sun into an ellipse on a portrait phone;
-      // cover-fitting crops it out entirely.
-      ctx.imageSmoothingEnabled = true;
-      const dh = Math.ceil(sky.height * (this.w / sky.width));
-      const top = g + 6 - dh;
-      ctx.drawImage(sky, 0, top, this.w, dh);
-      if (top > 0) ctx.drawImage(sky, 0, 0, sky.width, 1, 0, 0, this.w, top + 1);
-      ctx.imageSmoothingEnabled = false;
-    } else {
-      ctx.fillStyle = '#141122';
-      ctx.fillRect(0, 0, this.w, this.h);
-    }
+    if (this.skyLayer) ctx.drawImage(this.skyLayer, 0, 0);
 
     // Offsets chosen so each band's own ground line lands on the stage's:
     // the near band is tall now, and its horizon sits 26 units up from its
@@ -865,45 +946,51 @@ export class BattleStage {
    */
   private drawForeground(zoneId: string): void {
     const ctx = this.ctx;
-    const art = zoneArt(zoneById(zoneId)?.id ?? ZONES[0].id);
-    const img = getImage(zoneBand(art, 'frame'));
-    if (img) {
-      // Full stage height and a capped width, rather than the source's own
-      // aspect. Height, because anything short leaves a hard horizontal cut
-      // across the sky where the band ends; capped width, because the frame
-      // is a border and a border that grows with the window eventually closes
-      // over the fight.
-      const half = Math.min(this.w * 0.2, 110);
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.globalAlpha = 0.94;
-      ctx.drawImage(img, 0, 0, img.width / 2, img.height, 0, 0, half, this.h);
-      ctx.drawImage(img, img.width / 2, 0, img.width / 2, img.height,
-        this.w - half, 0, half, this.h);
-      ctx.restore();
-    }
-    const vg = ctx.createRadialGradient(
-      this.w / 2, this.h * 0.52, Math.min(this.w, this.h) * 0.28,
-      this.w / 2, this.h * 0.52, Math.max(this.w, this.h) * 0.72);
-    vg.addColorStop(0, 'rgba(12,14,24,0)');
-    vg.addColorStop(1, 'rgba(12,14,24,0.26)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, this.w, this.h);
+    this.buildLayers(zoneArt(zoneById(zoneId)?.id ?? ZONES[0].id));
+    if (this.overlayLayer) ctx.drawImage(this.overlayLayer, 0, 0);
+  }
+
+  /**
+   * One parallax band, blitted at its natural size.
+   *
+   * The source art is supersampled, so it has to be scaled down to the space
+   * it covers - and scaling with smoothing, two or three tiles wide, three
+   * bands deep, sixty times a second, was most of what the stage cost on a
+   * phone. Each band is scaled once into a tile-sized canvas and then blitted
+   * one to one, which a browser can do almost for free.
+   */
+  private bandTile(path: string): { canvas: HTMLCanvasElement; tile: number; tall: number } | null {
+    const cached = this.bands.get(path);
+    if (cached) return cached;
+    const img = getImage(path);
+    if (!img) return null;
+    const tile = Math.max(1, Math.round(img.width / BAND_SCALE));
+    const tall = Math.max(1, Math.round(img.height / BAND_SCALE));
+    const canvas = document.createElement('canvas');
+    canvas.width = tile;
+    canvas.height = tall;
+    const c = canvas.getContext('2d');
+    if (!c) return null;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(img, 0, 0, tile, tall);
+    const entry = { canvas, tile, tall };
+    this.bands.set(path, entry);
+    return entry;
   }
 
   private drawBand(path: string, offset: number, y: number, extendDown = false): void {
-    const img = getImage(path);
-    if (!img) return;
+    const band = this.bandTile(path);
+    if (!band) return;
     const ctx = this.ctx;
-    // The image is supersampled; the space it covers is that much smaller.
-    const tile = img.width / BAND_SCALE;
-    const tall = img.height / BAND_SCALE;
-    const start = -(offset % tile);
+    const { canvas, tile, tall } = band;
+    // Integer offsets: a fractional destination re-enables resampling on every
+    // blit, which is the cost this cache exists to avoid.
+    const start = -Math.round(offset % tile);
 
     ctx.save();
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
     for (let x = start; x < this.w; x += tile) {
-      ctx.drawImage(img, x, y, tile, tall);
+      ctx.drawImage(canvas, x, y);
     }
     if (extendDown) {
       const bottom = y + tall;
@@ -911,7 +998,7 @@ export class BattleStage {
       if (remaining > 0) {
         for (let x = start; x < this.w; x += tile) {
           // The band's last row, stretched to the bottom of the stage.
-          ctx.drawImage(img, 0, img.height - 1, img.width, 1, x, bottom, tile, remaining);
+          ctx.drawImage(canvas, 0, tall - 1, tile, 1, x, bottom, tile, remaining);
         }
       }
     }
