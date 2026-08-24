@@ -243,6 +243,18 @@ export interface ModalOptions {
 let modalRoot: HTMLElement | null = null;
 /** Detaches the open modal's scrim handler; one modal is open at a time. */
 let scrimListener: (() => void) | null = null;
+/**
+ * Which modal currently owns the root.
+ *
+ * Opening a modal while one is already up replaces it in place, so the old
+ * one's `close` is still held by its own scrim handler, its action buttons and
+ * any timer that captured it. Without a generation to check against, that
+ * stale close tears down whichever modal happens to be on screen now - the
+ * player presses something, it opens, and a handler left over from a card they
+ * closed minutes ago wipes it. Which looks exactly like the button not
+ * working.
+ */
+let modalGeneration = 0;
 
 function ensureModalRoot(): HTMLElement {
   if (modalRoot) return modalRoot;
@@ -255,7 +267,17 @@ export function openModal(options: ModalOptions): () => void {
   const root = ensureModalRoot();
   const dismissable = options.dismissable !== false;
 
+  // Whatever was up is superseded: drop its scrim handler rather than leaving
+  // it attached to the shared root for the rest of the session.
+  scrimListener?.();
+  scrimListener = null;
+  const generation = ++modalGeneration;
+
   const close = () => {
+    // A close from a superseded modal is a no-op. It must not clear the root
+    // and it must not run its onClose - for a story card that would drain the
+    // queue a second time and eat the next chapter.
+    if (generation !== modalGeneration) return;
     scrimListener?.();
     scrimListener = null;
     root.classList.remove('open');

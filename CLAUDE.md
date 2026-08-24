@@ -134,6 +134,15 @@ cannot survive offline catch-up, where no per-kill handler runs at all. Goals
 that can go *down* - a stage, a best `+N` - are measured against a level rather
 than a delta, or they go negative and stick.
 
+**One modal owns the root at a time.** `openModal` replaces whatever is up
+rather than stacking, so the superseded modal's `close` is still held by its
+own scrim handler, its buttons and any timer that captured it. Two things keep
+that from doing damage: the previous scrim handler is detached when a new
+modal opens, and every `close` checks a generation counter so a stale one is a
+no-op. Without them the handlers pile up on the shared root for the rest of
+the session and a single tap runs all of them - tearing down whatever the
+player just opened, which looks exactly like a button that does nothing.
+
 **A card closes every way a thumb tries.** The action, the close cross, and a
 tap anywhere outside it. Holding the scrim inert to protect the writing was
 the wrong trade - on a phone, tapping the dark area is the first thing a thumb

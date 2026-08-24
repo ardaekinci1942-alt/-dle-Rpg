@@ -195,6 +195,54 @@ async function clearModals(page, max = 40) {
   if (errors.length) errors.slice(0, 8).forEach((e) => fail('clicking through the game: ' + e));
   else pass('every enabled control on every screen, no errors thrown');
 
+  // -- a superseded modal does not leave a handler behind ------------------
+  // Opening a card while one is up replaces it in place. The old one's scrim
+  // handler used to stay attached to the shared root for the rest of the
+  // session, and a single tap then ran every stale close it had collected -
+  // tearing down whatever the player had just opened. It looks exactly like a
+  // button that does nothing.
+  await page.locator('.tab[data-tab="battle"]').click().catch(() => {});
+  await page.waitForTimeout(400);
+  const leak = await page.evaluate(async () => {
+    const root = document.querySelector('.modal-root');
+    if (!root) return { error: 'no modal root' };
+    let attached = 0, removed = 0;
+    const add = EventTarget.prototype.addEventListener;
+    const rm = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (...a) {
+      if (this === root && a[0] === 'click') attached++;
+      return add.apply(this, a);
+    };
+    EventTarget.prototype.removeEventListener = function (...a) {
+      if (this === root && a[0] === 'click') removed++;
+      return rm.apply(this, a);
+    };
+    for (let i = 0; i < 5; i++) {
+      // Travel, which is always on the battle screen and always opens a card.
+      // Anchoring this to worn gear made it depend on what the click-through
+      // phase happened to leave equipped, and it passed by luck.
+      const btns = document.querySelectorAll('.battle-controls .btn');
+      const travel = btns[btns.length - 1];
+      if (travel) travel.click();
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    // The primary action, not the first button - the first is often a
+    // destructive one such as "unequip".
+    const exit = document.querySelector('.modal-root.open .modal-foot .btn.primary')
+      || document.querySelector('.modal-root.open .modal-head .btn');
+    if (exit) exit.click();
+    await new Promise((r) => setTimeout(r, 200));
+    EventTarget.prototype.addEventListener = add;
+    EventTarget.prototype.removeEventListener = rm;
+    return { attached, removed, leaked: attached - removed,
+             stillOpen: !!document.querySelector('.modal-root.open') };
+  });
+  if (leak.error) fail(leak.error);
+  else if (leak.attached < 2) fail('could not open enough cards to test for leaked handlers');
+  else if (leak.leaked > 0) fail(`${leak.leaked} scrim handlers left attached after the cards closed`);
+  else pass(`superseded cards leave no handler behind (${leak.attached} opened, all detached)`);
+  await clearModals(page);
+
   // -- the speed control does not bury the screen --------------------------
   // At a thousand times speed the hero crosses a zone every few seconds. Every
   // crossing is due a chapter card, and the screen once ended up permanently
