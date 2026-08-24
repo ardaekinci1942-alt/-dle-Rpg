@@ -134,6 +134,26 @@ cannot survive offline catch-up, where no per-kill handler runs at all. Goals
 that can go *down* - a stage, a best `+N` - are measured against a level rather
 than a delta, or they go negative and stick.
 
+**A card closes every way a thumb tries.** The action, the close cross, and a
+tap anywhere outside it. Holding the scrim inert to protect the writing was
+the wrong trade - on a phone, tapping the dark area is the first thing a thumb
+does, and a card that ignores it reads as a frozen screen. The scrim listener
+is not `{ once: true }`: that one is spent by the first click *anywhere* in
+the overlay, including on the card itself, after which tapping outside does
+nothing for the rest of the modal's life.
+
+**Fingers are not cursors.** `npm run smoke` drives the game with real touch
+events on a phone viewport, because a control can respond perfectly to a click
+and be untappable. Nothing a finger must hit is under 34px on either side, and
+the check enumerates every visible control rather than the ones somebody
+remembered to look at.
+
+**A drop is an event, not weather.** One trash kill in fourteen drops
+something, and `dropFloor` raises the worst rarity a drop can roll as item
+level climbs. At one in six the bag filled faster than anyone could read it
+and every drop was grey; volume was traded for floor, and the *weights* were
+left alone so the top of the table stays exactly as rare as it was.
+
 **A story card is news about here.** Chapter beats are queued, and the queue
 drops any card whose zone the player has already left - including one that is
 already on screen, which is re-checked while it is up. A card that closed

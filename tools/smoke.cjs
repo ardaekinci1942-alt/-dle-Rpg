@@ -10,19 +10,28 @@
  *   npm run build && npx vite preview --port 4180 &
  *   node tools/smoke.cjs
  */
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 const URL = process.env.URL || 'http://127.0.0.1:4180/';
 const failures = [];
 const fail = (msg) => { failures.push(msg); console.log('FAIL ' + msg); };
 const pass = (msg) => console.log('ok   ' + msg);
 
-/** Clicks by coordinate, the way a finger does - no auto-scrolling into view. */
+/** Taps by coordinate with a real finger - no auto-scrolling into view. */
 async function tap(page, locator) {
   const box = await locator.boundingBox();
   if (!box) return false;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   return true;
+}
+
+/** The title of the card on screen, or null. Identity, not just "is one open":
+ *  closing one card and having the next open at once is not a stuck screen. */
+async function openCard(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector('.modal-root.open');
+    return root ? (root.querySelector('.modal-head h3')?.textContent || '').trim() : null;
+  });
 }
 
 /**
@@ -44,7 +53,7 @@ async function clearModals(page, max = 40) {
     if (!closed && (await cross.count())) closed = await tap(page, cross);
     if (!closed) {
       // The scrim: click the top-left corner, which is never over the card.
-      await page.mouse.click(4, 4);
+      await page.touchscreen.tap(4, 4);
       await page.waitForTimeout(200);
       closed = !(await page.locator('.modal-root.open').count());
       if (!closed) {
@@ -62,9 +71,14 @@ async function clearModals(page, max = 40) {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
-  // An iPhone 14 / Pixel 7 class viewport - what the game is actually laid out
-  // for. A much shorter window still scrolls for the last row of gear.
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'tr-TR' });
+  // A real phone, with touch input. Driving the game with a mouse hides a
+  // whole class of failure: a control can respond perfectly to a click and be
+  // untappable, and every exit from a card can work for a cursor while a thumb
+  // is stuck on the screen.
+  const page = await browser.newPage({
+    ...devices['iPhone 13'], viewport: { width: 390, height: 844 },
+    locale: 'tr-TR', hasTouch: true, isMobile: true,
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push('throw: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -83,6 +97,64 @@ async function clearModals(page, max = 40) {
 
   if (await page.locator('.modal-root.open').count()) fail('a card is still open after clearing the intro');
   else pass('the screen is clear once the intro is read');
+
+  // -- every exit from a card works with a thumb ---------------------------
+  // Tapping the dark area outside a card is the first thing a phone player
+  // does. It did nothing for a long time, and the game read as frozen: the
+  // text would not go away and the screen would not answer. Measured by card
+  // identity, because closing one card and opening the next immediately is
+  // not the same as being ignored.
+  // A fresh save, or the intro has already been read and there is no card to
+  // test the exits against - which is how this check quietly stopped running
+  // the first time it was written.
+  await page.evaluate(() => { try { localStorage.clear(); } catch { /* blocked */ } });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(900);
+  {
+    const s2 = page.locator('.title-screen .btn.primary').first();
+    if (!(await s2.count())) {
+      fail('after clearing the save there is no title screen to start from');
+    } else {
+      await tap(page, s2);
+      // A new game resets asynchronously before the prologue is queued.
+      await page.waitForTimeout(2600);
+    }
+  }
+  let exitsTested = 0;
+  for (const exit of ['scrim', 'cross', 'action']) {
+    const before = await openCard(page);
+    if (!before) break;
+    exitsTested++;
+    if (exit === 'scrim') await page.touchscreen.tap(6, 6);
+    else {
+      const sel = exit === 'cross' ? '.modal-root.open .modal-head .btn'
+                                   : '.modal-root.open .modal-foot .btn';
+      const el = page.locator(sel).last();
+      if (!(await el.count())) { fail(`a card with no ${exit}`); continue; }
+      await tap(page, el);
+    }
+    await page.waitForTimeout(700);
+    if ((await openCard(page)) === before) fail(`a card ignores the ${exit}: "${before}"`);
+    else pass(`a card closes on the ${exit}`);
+  }
+  if (exitsTested < 2) fail(`only ${exitsTested} card exits could be tested - no cards played`);
+  await clearModals(page);
+
+  // -- nothing a finger must hit is smaller than a finger ------------------
+  const small = await page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('button, .tab, .chip, .item-cell, .cooldown')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;              // not on screen
+      if (getComputedStyle(el).display === 'none') continue;
+      if (r.height < 34 || r.width < 34) {
+        out.push(`${el.className || el.tagName} ${Math.round(r.width)}x${Math.round(r.height)}`);
+      }
+    }
+    return [...new Set(out)];
+  });
+  if (small.length) small.slice(0, 6).forEach((c) => fail(`tap target too small: ${c}`));
+  else pass('every visible control is at least 34px on both sides');
 
   // -- the loop is reachable without scrolling -----------------------------
   const fits = await page.evaluate(() => {

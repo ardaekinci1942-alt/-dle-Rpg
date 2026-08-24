@@ -203,7 +203,12 @@ export class BattleScreen {
     const strip = h('div', {
       class: 'chest-strip',
       title: t('chest.hint', { mins: Math.round(CHEST_MS / 60000), cap: CHEST_CAP }),
-      onclick: () => { if (chestsWaiting(this.game.state) > 0) this.claimChest(); },
+      onclick: () => {
+        // Silence is the wrong answer to a tap. If none is ready, say when one
+        // will be rather than looking broken.
+        if (chestsWaiting(this.game.state) > 0) this.claimChest();
+        else toast(t('chest.next', { time: fmtClock(chestEta(this.game.state)) }), 'var(--gold)');
+      },
     },
       h('div', { class: 'chest-icon' }, pixelImg(iconUrl('lootbox'), '')),
       h('div', { class: 'chest-body' }, this.chestLine, h('div', { class: 'chest-bar' }, this.chestFill)),

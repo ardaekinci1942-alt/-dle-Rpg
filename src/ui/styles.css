@@ -1408,18 +1408,24 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   overflow: hidden;
 }
 .hud .cell {
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  padding: 7px 4px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 4px;
   background: var(--slate);
   color: #ffffff;
-  font-size: 12.5px; font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.hud .cell img { width: 17px; height: 17px; }
-.hud .cell.dps { color: #ffd870; }
-.hud .cell.hp { color: #ff9aa8; }
-.hud .cell.crit { color: #9fe8ff; }
-.hud .cell.pow { color: #b6f0a8; }
+.hud .cell img { width: 18px; height: 18px; flex: 0 0 auto; }
+.hud .cell-text { min-width: 0; text-align: left; }
+.hud .cell-label {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
+  color: rgba(255,255,255,0.62); text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hud .cell-value { font-size: 13px; font-weight: 800; line-height: 1.15; }
+.hud .cell.dps .cell-value { color: #ffd870; }
+.hud .cell.hp .cell-value { color: #ff9aa8; }
+.hud .cell.crit .cell-value { color: #9fe8ff; }
+.hud .cell.pow .cell-value { color: #b6f0a8; }
 
 /* On a phone the abilities do not fit beside the health bar. Rather than
    scroll them half off the edge, the foot becomes two rows: who you are, then
@@ -1547,3 +1553,28 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
   .home-body { gap: 7px; padding: 7px; }
   .gear-cell .slot-name { font-size: 9px; }
 }
+
+/* ==========================================================================
+   thumb targets
+   --------------------------------------------------------------------------
+   Anything a finger has to hit gets 44px of it. The close cross on a card was
+   37x35 - big enough for a mouse, a coin toss for a thumb, and it is the exit
+   from the one screen the player most needs to leave.
+   ========================================================================== */
+.modal-head .btn.ghost.small {
+  min-width: 44px; min-height: 44px;
+  display: grid; place-items: center;
+  font-size: 17px; line-height: 1;
+  padding: 0;
+}
+.tab { min-height: 46px; }
+.chip { min-height: 34px; }
+
+/* Thumb sizing for the things that were under it: the currency chips in the
+   top bar (which are buttons - they jump to where that currency comes from),
+   the developer launcher, and the small ghost buttons inside panels. 32px is
+   a mouse target; a thumb needs more. */
+.currency { min-height: 38px; padding: 4px 12px 4px 5px; }
+.dev-launcher { min-width: 40px; min-height: 40px; }
+.btn.small { min-height: 36px; }
+.btn.ghost.small { min-height: 36px; }

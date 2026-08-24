@@ -164,8 +164,31 @@ function RARITY_ORDER(rarity: Rarity): number {
 // --------------------------------------------------------------------------
 // kill rewards
 // --------------------------------------------------------------------------
-/** Base chance that a trash kill drops any item at all. */
-const TRASH_DROP_CHANCE = 0.17;
+/**
+ * Base chance that a trash kill drops any item at all.
+ *
+ * Low on purpose. At one in six the bag filled faster than anyone could read
+ * it - twenty-odd items every ten minutes, almost all of them common junk -
+ * and a drop that happens constantly is not an event, it is noise. One in
+ * fourteen makes the sound of a drop mean something, and what is lost in
+ * volume is given back in floor: see `dropFloor`.
+ */
+const TRASH_DROP_CHANCE = 0.07;
+
+/**
+ * The worst rarity a drop can roll, rising with the item's level.
+ *
+ * A level-two hundred wolf handing over a grey sword is the clearest way a
+ * game can say that killing it did not matter. The floor climbs so that the
+ * further along the road a kill happens, the less of the rarity table is
+ * still junk - without touching the *weights*, so the top of the table stays
+ * every bit as rare as it was.
+ */
+export function dropFloor(ilvl: number): Rarity {
+  if (ilvl >= 140) return 'rare';
+  if (ilvl >= 60) return 'uncommon';
+  return 'common';
+}
 
 export interface Drop {
   gold: number;
@@ -217,7 +240,11 @@ export function rollDrop(
     }
     drop.shards = 3 + Math.floor(rng.range(0, 3));
   } else if (rng.chance(TRASH_DROP_CHANCE * (1 + stats.magicFind * 0.35))) {
-    drop.items.push(rollItem(ctx, { ilvl, magicFind: stats.magicFind }));
+    drop.items.push(rollItem(ctx, {
+      ilvl,
+      magicFind: stats.magicFind,
+      rarity: rollRarity(rng, stats.magicFind, dropFloor(ilvl)),
+    }));
   }
 
   if (!enemy.boss && rng.chance(0.03)) drop.shards = 1;

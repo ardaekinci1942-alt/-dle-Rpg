@@ -32,14 +32,22 @@ import { iconUrl, itemCell, itemDetail, openModal, toast } from '../components';
 export function hudStrip(game: Game): HTMLElement {
   const d = game.sim.derived;
   const dps = d.attack / d.attackInterval * (1 + d.critChance * (d.critDamage - 1));
-  const cell = (kind: string, icon: string, value: string) =>
-    h('div', { class: `cell ${kind}` }, pixelImg(iconUrl(icon), ''), value);
+  // Named, not just drawn. Four numbers behind four small icons - two of them
+  // the same sword - is a row nobody can read: the player cannot tell which
+  // one is their damage and which their crit, so none of the four mean
+  // anything and the strip may as well not be there.
+  const cell = (kind: string, icon: string, label: string, value: string) =>
+    h('div', { class: `cell ${kind}` },
+      pixelImg(iconUrl(icon), ''),
+      h('div', { class: 'cell-text' },
+        h('div', { class: 'cell-label' }, label),
+        h('div', { class: 'cell-value' }, value)));
 
   return h('div', { class: 'hud' },
-    cell('dps', 'sword', fmt(dps, 0)),
-    cell('hp', 'potion_health', fmt(d.maxHp, 0)),
-    cell('crit', 'dagger', `${Math.round(d.critChance * 100)}%`),
-    cell('pow', 'shard', fmt(d.power, 0)),
+    cell('dps', 'sword', t('hud.dps'), fmt(dps, 0)),
+    cell('hp', 'potion_health', t('hud.hp'), fmt(d.maxHp, 0)),
+    cell('crit', 'dagger', t('hud.crit'), `${Math.round(d.critChance * 100)}%`),
+    cell('pow', 'shard', t('hud.power'), fmt(d.power, 0)),
   );
 }
 

@@ -241,6 +241,8 @@ export interface ModalOptions {
 }
 
 let modalRoot: HTMLElement | null = null;
+/** Detaches the open modal's scrim handler; one modal is open at a time. */
+let scrimListener: (() => void) | null = null;
 
 function ensureModalRoot(): HTMLElement {
   if (modalRoot) return modalRoot;
@@ -254,6 +256,8 @@ export function openModal(options: ModalOptions): () => void {
   const dismissable = options.dismissable !== false;
 
   const close = () => {
+    scrimListener?.();
+    scrimListener = null;
     root.classList.remove('open');
     root.replaceChildren();
     options.onClose?.();
@@ -276,9 +280,13 @@ export function openModal(options: ModalOptions): () => void {
   root.replaceChildren(modal);
   root.classList.add('open');
   if (dismissable) {
-    root.addEventListener('click', (e) => {
-      if (e.target === root) close();
-    }, { once: true });
+    // Not `{ once: true }`: that listener is spent by the *first* click
+    // anywhere in the overlay, including one on the card itself, after which
+    // tapping outside does nothing for the rest of the modal's life. It is
+    // removed on close instead.
+    const onScrim = (e: Event) => { if (e.target === root) close(); };
+    root.addEventListener('click', onScrim);
+    scrimListener = () => root.removeEventListener('click', onScrim);
   }
   return close;
 }

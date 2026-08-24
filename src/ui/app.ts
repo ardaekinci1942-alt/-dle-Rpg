@@ -244,7 +244,6 @@ export function showOfflineReport(report: OfflineReport): void {
 
   const close = openModal({
     title: t('offline.title'),
-    dismissable: false,
     body: [
       h('p', { class: 'dim small' }, t('offline.duration', { time: fmtDuration(report.elapsedMs) })),
       report.cappedOut
@@ -358,9 +357,11 @@ function drainBeats(): void {
 /**
  * A chapter card.
  *
- * Not dismissed by a stray tap on the scrim - it is the only place the game
- * explains why any of this is happening - but it always carries a close
- * button. A card with no exit is a trap the moment anything queues behind it.
+ * Dismissable every way a card can be: the action, the close cross, and a tap
+ * anywhere outside it. Holding the scrim inert to protect the writing was the
+ * wrong trade - on a phone, tapping the dark area is the first thing a thumb
+ * does, and a card that ignores it reads as a frozen screen rather than as a
+ * story worth reading.
  */
 export function showStoryBeat(beat: StoryBeat, onClose?: () => void): () => void {
   const label = beat.chapter === 0
@@ -369,8 +370,6 @@ export function showStoryBeat(beat: StoryBeat, onClose?: () => void): () => void
 
   const close = openModal({
     title: tKey(beat.title),
-    closable: true,
-    dismissable: false,
     body: [
       h('div', { class: 'story-chapter' }, label),
       ...tKey(beat.body).split('\n\n').map((para) => h('p', { class: 'story-body' }, para)),
