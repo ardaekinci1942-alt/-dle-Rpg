@@ -89,6 +89,43 @@ body {
   user-select: none;
 }
 
+/* ==========================================================================
+   touch
+   --------------------------------------------------------------------------
+   Two defaults make a phone feel broken, and both were in force here.
+
+   A browser that has not been told otherwise holds every tap for about three
+   hundred milliseconds waiting to see whether a second one is coming, and
+   cancels the click outright if the finger drifts a pixel inside something
+   that scrolls. `user-scalable=no` in the viewport tag used to switch that
+   off, but iOS has ignored that tag since iOS 10 - so on an iPhone every
+   press was late, and a press that moved was thrown away. `touch-action:
+   manipulation` is what actually says "there is no double-tap gesture here".
+
+   And the tap highlight is switched off for looks, which is fine only if
+   something replaces it. Nothing did: a tab, a chip, an ability or a currency
+   chip gave no sign at all of having been pressed, so a player with a slow
+   frame or a busy thread has no way to tell a press that landed from one that
+   did not - and presses it again, and again.
+   ========================================================================== */
+button, .tab, .chip, .item-cell, .cooldown, .currency, .zone-card, .dungeon,
+.item-row, .chest-strip, .gear-cell, .skill-card, [role="button"] {
+  touch-action: manipulation;
+}
+
+/* Panes that scroll may pan vertically and nothing else; a horizontal drag is
+   not a gesture any of them answer, and allowing it only steals taps. */
+.home, .scroll, .modal-body, .dev-body { touch-action: pan-y; }
+.cooldowns { touch-action: pan-x; }
+
+/* Every control says it has been pressed, the instant it is pressed. */
+.tab:active, .chip:active, .cooldown:active, .currency:active,
+.zone-card:active:not(:disabled), .dungeon:active, .item-row:active,
+.chest-strip:active, .skill-card:active {
+  transform: translateY(2px);
+  filter: brightness(0.93);
+}
+
 .pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
 
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }

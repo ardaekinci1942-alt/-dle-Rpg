@@ -15,11 +15,15 @@ import { preloadCore } from './render/assets';
 import { App, queueStoryBeat, showOfflineReport } from './ui/app';
 import { EPILOGUE, PROLOGUE } from './data/story';
 import { showTitle } from './ui/screens/title';
+import { installTapRecognizer } from './ui/tap';
 import type { Language } from './game/state';
 
 async function boot(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('#app missing');
+
+  // Before anything is mounted, so the title screen's own buttons are covered.
+  installTapRecognizer();
 
   const { game, isNew } = await Game.load();
   if (isNew) {

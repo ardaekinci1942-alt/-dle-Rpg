@@ -179,6 +179,7 @@ export class BattleScreen {
   private applyOptions(): void {
     this.stage.options = {
       reducedMotion: this.game.state.settings.reducedMotion,
+      powerSaver: this.game.state.settings.powerSaver,
       showDamageNumbers: this.game.state.settings.showDamageNumbers,
       showRewardText: this.game.state.settings.showRewardText,
     };
@@ -255,16 +256,42 @@ export class BattleScreen {
     this.renderOverlay(true);
     this.renderHome();
     void this.preload();
-    if (!this.raf) {
-      this.lastTime = performance.now();
-      const loop = (time: number) => {
-        const dt = Math.min((time - this.lastTime) / 1000, 0.1);
-        this.lastTime = time;
-        this.draw(dt);
-        this.raf = requestAnimationFrame(loop);
-      };
+    this.startLoop();
+  }
+
+  /**
+   * The stage's animation frame.
+   *
+   * Capped rather than free-running. The simulation does not live here - it
+   * ticks on its own clock and catches up offline - so the only thing frames
+   * buy is smoothness, and sixty of them a second on a phone is a measurable
+   * amount of battery for a game people leave open for hours. Power saver
+   * halves it, and the frame is skipped entirely while the page is hidden,
+   * where it buys nothing at all.
+   */
+  private startLoop(): void {
+    if (this.raf) return;
+    this.lastTime = performance.now();
+    let nextFrame = 0;
+    const loop = (time: number) => {
       this.raf = requestAnimationFrame(loop);
-    }
+      if (document.hidden) { this.lastTime = time; return; }
+      const budget = 1000 / this.frameCap();
+      // A small tolerance, or a 60Hz display misses every other frame at a
+      // 30fps cap and delivers 20.
+      if (time < nextFrame - 2) return;
+      nextFrame = time + budget;
+      const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+      this.lastTime = time;
+      this.draw(dt);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  private frameCap(): number {
+    const s = this.game.state.settings;
+    if (s.powerSaver) return 30;
+    return s.reducedMotion ? 30 : 60;
   }
 
   onHide(): void {

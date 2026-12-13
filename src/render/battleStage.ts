@@ -137,6 +137,8 @@ interface SlotFx {
 
 export interface StageOptions {
   reducedMotion: boolean;
+  /** Drops the incidental effects as well as halving the frame rate. */
+  powerSaver: boolean;
   showDamageNumbers: boolean;
   /** Gold, experience and drop names floating off a kill. */
   showRewardText: boolean;
@@ -186,7 +188,7 @@ export class BattleStage {
   private observer: ResizeObserver | null = null;
 
   options: StageOptions = {
-    reducedMotion: false, showDamageNumbers: true, showRewardText: true,
+    reducedMotion: false, powerSaver: false, showDamageNumbers: true, showRewardText: true,
   };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -617,6 +619,9 @@ export class BattleStage {
 
   private burst(x: number, y: number, color: string, count: number): void {
     if (this.options.reducedMotion) return;
+    // Sparks are decoration. On power saver they are the first thing to go:
+    // they are the largest per-frame cost that nothing in the game reads.
+    if (this.options.powerSaver) return;
     if (this.particles.length > 180) return;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;

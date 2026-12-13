@@ -743,6 +743,7 @@ export const en = {
   'hud.hp': 'Health',
   'hud.crit': 'Crit',
   'hud.power': 'Power',
+  'settings.powerSaver': 'Battery saver',
   'zone.endless': 'The Long Road {n}',
   'track.talents': 'Talents',
   'track.pets': 'Companions',

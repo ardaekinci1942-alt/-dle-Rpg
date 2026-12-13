@@ -746,6 +746,7 @@ export const tr: Record<TranslationKey, string> = {
   'hud.hp': 'Can',
   'hud.crit': 'Kritik',
   'hud.power': 'Güç',
+  'settings.powerSaver': 'Pil tasarrufu',
   'zone.endless': 'Uzun Yol {n}',
   'track.talents': 'Yetenekler',
   'track.pets': 'Evcil Hayvanlar',

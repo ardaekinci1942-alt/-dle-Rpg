@@ -86,6 +86,14 @@ export interface SettingsState {
   /** Move on to the next zone the moment one is cleared and unlocked. */
   autoTravel: boolean;
   reducedMotion: boolean;
+  /**
+   * Halves the stage's frame rate and drops its incidental effects.
+   *
+   * Separate from `reducedMotion`, which is an accessibility choice about
+   * movement; this one is about the battery, and an idle game is left open
+   * for hours at a time.
+   */
+  powerSaver: boolean;
   showDamageNumbers: boolean;
   /** Small floating text for gold, experience and drops on every kill. */
   showRewardText: boolean;
@@ -235,6 +243,17 @@ function starterWeapon(): Item {
   return { uid: 'i0', base: 'sword', rarity: 'common', ilvl: 1, rolls: {}, affixes: [], plus: 0 };
 }
 
+/**
+ * Whether the device asks for less movement.
+ *
+ * Read once, when a save is first created, so it seeds the setting rather
+ * than overriding a player who later turns it back on.
+ */
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
   const now = Date.now();
   const seed = freshSeed();
@@ -286,7 +305,8 @@ export function createState(lang: Language = 'tr', name = 'Aether'): GameState {
       autoSell: null,
       autoEquip: true,
       autoTravel: true,
-      reducedMotion: false,
+      reducedMotion: prefersReducedMotion(),
+      powerSaver: false,
       showDamageNumbers: true,
       showRewardText: true,
       devMode: true,

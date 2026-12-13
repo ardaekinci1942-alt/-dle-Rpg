@@ -151,6 +151,34 @@ is not `{ once: true }`: that one is spent by the first click *anywhere* in
 the overlay, including on the card itself, after which tapping outside does
 nothing for the rest of the modal's life.
 
+**A press that drifts is still a press.** A browser abandons a press the
+moment the finger moves more than about ten pixels inside anything scrollable:
+it sends `pointercancel`, no `pointerup`, and no click at all. A thumb
+reaching across a phone drifts that far on a press the player felt was
+perfectly still, and at sixteen pixels of drift ten presses out of ten did
+nothing. `src/ui/tap.ts` watches for the cancel and sends the click the
+browser withheld. Three rules keep it from stealing scrolls: the decision is
+*deferred*, because the cancel arrives before the pane has moved and judging
+it there fires a button on every scroll; the test is whether the pane
+*actually scrolled*, not how far the finger went; and the finger has to end on
+the control it started on. `touch-action: manipulation` goes with it - iOS has
+ignored `user-scalable=no` since iOS 10, so without it every tap also waited
+300ms for a double-tap that was never coming.
+
+**A control says it has been pressed.** `-webkit-tap-highlight-color` is off
+for looks, which is only safe if something replaces it. Nothing did: tabs,
+chips, abilities and currency chips gave no sign of being pressed at all, so a
+player on a slow frame cannot tell a press that landed from one that did not,
+and presses again. Every control now has an `:active` state.
+
+**Frames are capped and stop when nobody is looking.** The simulation does not
+live in the animation frame - it ticks on its own clock and catches up offline
+- so frames buy smoothness and nothing else, and sixty a second is real
+battery on a game people leave open for hours. Sixty normally, thirty on
+battery saver or reduced motion, none at all while the page is hidden.
+`reducedMotion` is seeded from the device's own preference when a save is
+created, never forced afterwards.
+
 **Fingers are not cursors.** `npm run smoke` drives the game with real touch
 events on a phone viewport, because a control can respond perfectly to a click
 and be untappable. Nothing a finger must hit is under 34px on either side, and

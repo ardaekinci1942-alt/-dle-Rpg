@@ -106,8 +106,19 @@ async function clearModals(page, max = 40) {
   // not the same as being ignored.
   // A fresh save, or the intro has already been read and there is no card to
   // test the exits against - which is how this check quietly stopped running
-  // the first time it was written.
-  await page.evaluate(() => { try { localStorage.clear(); } catch { /* blocked */ } });
+  // the first time it was written. Cleared from an init script rather than
+  // from the live page: clearing the live page races the game's own autosave
+  // and its pagehide handler, which write the save straight back, and then
+  // the reload lands on "Continue" with the prologue already seen.
+  await page.addInitScript(() => {
+    // Once only: the flag survives in sessionStorage, the save does not.
+    try {
+      if (!sessionStorage.getItem('smoke-wiped')) {
+        localStorage.clear();
+        sessionStorage.setItem('smoke-wiped', '1');
+      }
+    } catch { /* blocked */ }
+  });
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(900);
   {
@@ -145,6 +156,73 @@ async function clearModals(page, max = 40) {
     else pass(`a card closes on the ${exit}`);
   }
   if (exitsTested < 2) fail(`only ${exitsTested} card exits could be tested - no cards played`);
+  await clearModals(page);
+
+  // -- a press that drifts is still a press --------------------------------
+  // A browser abandons a press that moves more than about ten pixels inside
+  // anything scrollable: pointercancel, no click at all. A thumb reaching
+  // across a phone drifts that far on a press the player felt was still, and
+  // at sixteen pixels ten presses out of ten used to do nothing. The other
+  // half of the check matters as much: a real drag must still scroll and must
+  // press nothing.
+  const cdpTap = await page.context().newCDPSession(page);
+  const swipe = async (pt, drift, hold) => {
+    await cdpTap.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y }] });
+    for (let i = 1; i <= 3; i++) {
+      await new Promise((r) => setTimeout(r, hold / 4));
+      await cdpTap.send('Input.dispatchTouchEvent', { type: 'touchMove',
+        touchPoints: [{ x: pt.x, y: pt.y + (drift * i) / 3 }] });
+    }
+    await cdpTap.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const centre = async (sel) => page.evaluate((q) => {
+    const e = document.querySelector(q); if (!e) return null;
+    const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, sel);
+  const pressTarget = '.battle-controls .btn:last-child';
+  await clearModals(page);
+  await tap(page, page.locator('.tab[data-tab="battle"]'));
+  await page.waitForTimeout(500);
+  for (const drift of [0, 16]) {
+    let ok = 0;
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate(() => { const h = document.querySelector('.home'); if (h) h.scrollTop = 0; });
+      const c = await centre(pressTarget);
+      if (!c) break;
+      await swipe(c, drift, 110);
+      await page.waitForTimeout(380);
+      if (await openCard(page)) { ok++; await page.touchscreen.tap(6, 6); await page.waitForTimeout(180); }
+    }
+    if (ok < 6) fail(`a press that drifts ${drift}px only worked ${ok}/6 times`);
+    else pass(`a press that drifts ${drift}px works every time`);
+  }
+  // A finger that slides clean off the control should do nothing - that is
+  // the behaviour being preserved, not a gap in it.
+  {
+    let off = 0;
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => { const h = document.querySelector('.home'); if (h) h.scrollTop = 0; });
+      const c = await centre(pressTarget);
+      if (!c) break;
+      await swipe(c, 90, 150);
+      await page.waitForTimeout(360);
+      if (await openCard(page)) { off++; await page.touchscreen.tap(6, 6); await page.waitForTimeout(180); }
+    }
+    if (off) fail(`a finger that slid off the control still pressed it ${off}/4 times`);
+    else pass('a finger that slides off the control presses nothing');
+  }
+
+  let misfires = 0;
+  for (let i = 0; i < 6; i++) {
+    await page.evaluate(() => { const h = document.querySelector('.home'); if (h) h.scrollTop = 0; });
+    const c = await centre(pressTarget);
+    if (!c) break;
+    await swipe(c, -120, 260);
+    await page.waitForTimeout(400);
+    if (await openCard(page)) { misfires++; await page.touchscreen.tap(6, 6); await page.waitForTimeout(180); }
+  }
+  if (misfires) fail(`scrolling pressed a control ${misfires}/6 times`);
+  else pass('a real drag scrolls and presses nothing');
   await clearModals(page);
 
   // -- nothing a finger must hit is smaller than a finger ------------------
@@ -279,7 +357,8 @@ async function clearModals(page, max = 40) {
     fail(`at phone-class CPU the stage runs at ${(1000 / pace.median).toFixed(0)}fps `
       + `(median frame ${pace.median.toFixed(0)}ms)`);
   } else {
-    pass(`stage holds ${(1000 / pace.median).toFixed(0)}fps at 4x CPU throttling`);
+    pass(`stage holds ${(1000 / pace.median).toFixed(0)}fps at 4x CPU throttling `
+      + '(capped: 60 normally, 30 on battery saver or reduced motion)');
   }
 
   // -- the backdrop is actually drawn --------------------------------------
