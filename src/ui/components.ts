@@ -2,7 +2,7 @@
 
 import { fmt, fmtSigned, pct } from '../core/format';
 import {
-  BASE_BY_ID, type Item, RARITY_INDEX, type Rarity, SET_BY_ID, UNIQUE_BY_ID,
+  BASE_BY_ID, type Item, SET_BY_ID, UNIQUE_BY_ID,
   itemQuality, itemScore, itemStats, tierFor, weaponSwing,
 } from '../data/items';
 import { STAT_META, type StatKey, statEntries } from '../data/stats';
@@ -342,8 +342,4 @@ export function toast(message: string, color?: string): void {
   // Keep the stack short so a burst of drops does not cover the screen.
   while (toastRoot.childElementCount > 4) toastRoot.firstElementChild?.remove();
   setTimeout(() => el.remove(), 2600);
-}
-
-export function rarityAtLeast(rarity: Rarity, floor: Rarity): boolean {
-  return RARITY_INDEX[rarity] >= RARITY_INDEX[floor];
 }

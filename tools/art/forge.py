@@ -432,11 +432,33 @@ HERO_TIERS: list[HeroTier] = [
 #: the blade tracks the hand through every frame instead of floating beside it.
 HERO_SHOULDER = (MID_X + 7.0, 41.0)
 HERO_HAND_REST = (MID_X + 19.0, 46.0)
-HERO_HIP = (MID_X, 60.0)
-
 
 def hero_hand(pose: Pose) -> tuple[float, float]:
     return swing(HERO_SHOULDER, HERO_HAND_REST, pose.front_arm)
+
+
+def _cowl(c, s, cm, head_cy: float, k: float, drop: float) -> None:
+    """A hood, and the dark the face sits in.
+
+    The opening needs a lit rim. Without one the cowl is a hole punched in a
+    sheet of cloth: the eye reads a flat silhouette with a black oval on it
+    rather than a head set back inside a hood.
+    """
+    s.sphere(MID_X, head_cy - 1, 12 * k, 12 * k, cm)
+    s.slab([(MID_X - 12 * k, head_cy), (MID_X + 12 * k, head_cy),
+            (MID_X + 15 * k, head_cy + drop * k), (MID_X - 15 * k, head_cy + (drop - 1) * k)],
+           cm, normal=(-0.2, 0.1, 0.97))
+    inside = hex_to_rgba("#0c0818")
+    rim = shift(cm.base, 0.22)
+    for yy in range(int(head_cy - 6 * k), int(head_cy + 9 * k)):
+        for xx in range(int(MID_X - 2), int(MID_X + 13 * k)):
+            if not c.get(xx, yy)[3]:
+                continue
+            d = (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + (yy - head_cy - 1) ** 2 / (6 * k) ** 2
+            if d < 1:
+                c.set(xx, yy, inside)
+            elif d < 1.5:
+                c.set(xx, yy, rim)
 
 
 def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
@@ -514,6 +536,11 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
             s.capsule(knee[0], knee[1] - 1, foot[0], foot[1], 11, 9, metal)
             s.capsule(hip[0], hip[1] + 3, hip[0], hip[1] + 8, 12, 11, metal)
         s.capsule(foot[0] - 1, foot[1], foot[0] + 3, foot[1] + 3, 10, 9, leather)
+        # A cuff where the boot meets the leg. Without it a leg is one
+        # tapering slab from hip to floor and the eye has nothing to read the
+        # joint against. A matching band at the knee was tried and removed: at
+        # this size a disc that wide across the trouser reads as a fringe,
+        # not a joint.
         s.slab([(foot[0] - 4, foot[1] + 2), (foot[0] + 6, foot[1] + 2),
                 (foot[0] + 6, foot[1] + 6), (foot[0] - 4, foot[1] + 6)],
                Ramp(shift(leather.base, -0.34)), normal=(0, -0.3, 0.95), edge_light=False)
@@ -561,9 +588,14 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     s.capsule(elbow[0], elbow[1], hand[0] - 1, hand[1], 8, 7, skin)
     f.add(c)
 
-    # gauntlet / glove wraps the hand so the weapon has something to sit in
+    # Gauntlet / glove: the weapon needs something to sit in. Sized to the
+    # wrist rather than larger than it - at 5.2 against a forearm of 7 it read
+    # as a ball on the end of a stick - and given a cuff, which is what says
+    # "glove" instead of "fist".
     c, s = f.part()
-    s.sphere(hand[0] - 1, hand[1] + 1, 5.2, 5.2, metal if tier.plate else leather)
+    s.sphere(hand[0] - 1, hand[1] + 1, 4.4, 4.4, metal if tier.plate else leather)
+    s.capsule(hand[0] - 3, hand[1] - 2, hand[0] + 1, hand[1] - 2, 7, 4,
+              Ramp(shift((metal if tier.plate else leather).base, -0.2)))
     f.add(c)
 
     # -- pauldrons ---------------------------------------------------------
@@ -768,19 +800,12 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
 
     if spec.hood:
         c, s = f.part()
-        s.sphere(MID_X, head_cy - 1, 12 * k, 12 * k, cloth)
-        s.slab([(MID_X - 12 * k, head_cy), (MID_X + 12 * k, head_cy),
-                (MID_X + 15 * k, head_cy + 15 * k), (MID_X - 15 * k, head_cy + 14 * k)],
-               cloth, normal=(-0.2, 0.1, 0.97))
-        # carve the cowl opening and let the void behind it show
-        for yy in range(int(head_cy - 5 * k), int(head_cy + 8 * k)):
-            for xx in range(int(MID_X - 1), int(MID_X + 12 * k)):
-                if c.get(xx, yy)[3] and (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + \
-                        (yy - head_cy - 1) ** 2 / (6 * k) ** 2 < 1:
-                    c.set(xx, yy, hex_to_rgba("#0c0818"))
+        _cowl(c, s, cloth, head_cy, k, 15)
         f.add(c)
         c, _ = f.part()
-        _eyes(c, MID_X + 4, head_cy + 1, 3.4 * k, hex_to_rgba(spec.eye), spec.eyes)
+        # The only feature in the dark, so they have to carry the face.
+        _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.35), spec.eyes)
         f.add(c, seam=False)
     else:
         c, s = f.part()
@@ -1103,18 +1128,12 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     if spec.hood:
         c, s = f.part()
         cm = cloth or mat("shadow")
-        s.sphere(MID_X, head_cy - 1, 12 * k, 12 * k, cm)
-        s.slab([(MID_X - 12 * k, head_cy), (MID_X + 12 * k, head_cy),
-                (MID_X + 15 * k, head_cy + 14 * k), (MID_X - 15 * k, head_cy + 13 * k)],
-               cm, normal=(-0.2, 0.1, 0.97))
-        for yy in range(int(head_cy - 5 * k), int(head_cy + 8 * k)):
-            for xx in range(int(MID_X - 1), int(MID_X + 12 * k)):
-                if c.get(xx, yy)[3] and (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + \
-                        (yy - head_cy - 1) ** 2 / (6 * k) ** 2 < 1:
-                    c.set(xx, yy, hex_to_rgba("#0c0818"))
+        _cowl(c, s, cm, head_cy, k, 14)
         f.add(c)
         c, _ = f.part()
-        _eyes(c, MID_X + 4, head_cy + 1, 3.4 * k, hex_to_rgba(spec.eye), spec.eyes)
+        # The only feature in the dark, so they have to carry the face.
+        _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.35), spec.eyes)
         f.add(c, seam=False)
 
     if spec.crown:

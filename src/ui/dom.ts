@@ -63,13 +63,6 @@ export function replace(el: Element, ...children: Child[]): void {
   clear(el);
   append(el, children);
 }
-
-export function qs<T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T {
-  const found = root.querySelector<T>(selector);
-  if (!found) throw new Error(`element not found: ${selector}`);
-  return found;
-}
-
 /** A horizontal progress bar; `fill` is 0..1. */
 export function bar(fill: number, className = '', label?: string): HTMLElement {
   const pct = Math.max(0, Math.min(1, fill)) * 100;

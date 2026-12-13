@@ -4,11 +4,6 @@ from __future__ import annotations
 from pixel import Ramp, hex_to_rgba, ramp
 
 # -- UI -------------------------------------------------------------------
-INK = hex_to_rgba("#120f1c")
-INK_SOFT = hex_to_rgba("#1d1830")
-PARCHMENT = hex_to_rgba("#e8dcc0")
-GOLD = hex_to_rgba("#e8b64c")
-
 # -- rarity ---------------------------------------------------------------
 # Six tiers. Hue climbs from neutral grey to a hot magenta so that a glance at
 # an item's frame is enough to read its tier, even for colour-blind players the
@@ -21,12 +16,6 @@ RARITY_COLORS: dict[str, str] = {
     "legendary": "#f0a13a",
     "mythic": "#ff4d6d",
 }
-
-RARITY_ORDER = list(RARITY_COLORS)
-
-
-def rarity_ramp(name: str) -> Ramp:
-    return ramp(RARITY_COLORS[name])
 
 
 # -- materials ------------------------------------------------------------

@@ -11,7 +11,7 @@
  * tooltip's stat list.
  */
 
-import { AFFIX_BY_ID, BASE_BY_ID, type Item, RARITY, affixValue, tierFor } from '../data/items';
+import { AFFIX_BY_ID, BASE_BY_ID, type Item, affixValue, tierFor } from '../data/items';
 import { STAT_META } from '../data/stats';
 import { tKey } from '../i18n';
 
@@ -48,20 +48,6 @@ export function itemName(item: Item): string {
   if (suffix) parts.push(tKey(suffix.id));
   return parts.join(' ');
 }
-
-/** The material band an item falls in, for the tint on its card. */
-export function itemTier(item: Item) {
-  return tierFor(item.ilvl);
-}
-
-export function rarityName(item: Item): string {
-  return tKey(`rarity.${item.rarity}`);
-}
-
-export function rarityColor(item: Item): string {
-  return RARITY[item.rarity].color;
-}
-
 /** One tooltip line per affix, already formatted for the active language. */
 export interface AffixLine {
   label: string;

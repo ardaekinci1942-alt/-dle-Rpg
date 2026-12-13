@@ -7,11 +7,10 @@
  */
 
 import { Rng, hashString } from '../core/rng';
-import { BASE_BY_ID, type Item, RARITY, RARITY_INDEX, itemQuality } from '../data/items';
+import { BASE_BY_ID, type Item, RARITY, RARITY_INDEX } from '../data/items';
 import {
   FORGE_BY_ID, MAX_PLUS, affordableLevels, bulkCost, enhanceDust, enhanceGold,
-  reforgeCost, salvageYield, upgradeCost,
-} from '../data/upgrades';
+  reforgeCost, salvageYield, } from '../data/upgrades';
 import { rollAffixes } from './loot';
 import type { GameState } from './state';
 
@@ -25,13 +24,6 @@ export type SmithyResult =
 export function forgeLevel(state: GameState, id: string): number {
   return state.forge[id] ?? 0;
 }
-
-export function nextUpgradeCost(state: GameState, id: string): number {
-  const def = FORGE_BY_ID[id];
-  if (!def) return Infinity;
-  return upgradeCost(def, forgeLevel(state, id));
-}
-
 /** Buys `count` levels, or as many as gold allows when `count` is 'max'. */
 export function buyUpgrade(state: GameState, id: string, count: number | 'max' = 1): SmithyResult {
   const def = FORGE_BY_ID[id];
@@ -165,7 +157,3 @@ export function reforge(state: GameState, item: Item): SmithyResult {
   return { ok: true };
 }
 
-/** Average roll quality, shown next to the reforge button. */
-export function qualityOf(item: Item): number {
-  return itemQuality(item);
-}

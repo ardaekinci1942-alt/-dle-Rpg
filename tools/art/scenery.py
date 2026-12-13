@@ -21,10 +21,6 @@ SKY_W, SKY_H = 320, 180
 FAR_H, MID_H, GROUND_H = 140, 150, 64
 FRAME_W, FRAME_H = 320, 320
 
-#: Ink for the scenery. The same line the creatures and the icons carry, so a
-#: tree and a wolf standing next to it look like they were drawn by one hand.
-SCENE_INK = hex_to_rgba("#1d2334", 245)
-
 #: Colour of the small things scattered across each zone's field.
 GROUND_PROP: dict[str, str] = {
     "meadows": "#7fd8ff", "thornwood": "#e86a86", "crypt": "#e8e2cf",

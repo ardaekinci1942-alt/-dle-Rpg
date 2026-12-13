@@ -435,86 +435,6 @@ def bayer(x: int, y: int) -> float:
     return BAYER4[y & 3][x & 3]
 
 
-class Shader:
-    """Banded cel shading with dithered transitions.
-
-    The soft distance-field gradient this replaces reads as an airbrush, which
-    is exactly what makes procedural sprites look unfinished. Real pixel art
-    commits to a small number of hard tone bands and dithers only where two
-    bands meet, so that is what this does: quantise the lighting into `bands`
-    steps, then let an ordered matrix break up the boundary by one step.
-    """
-
-    def __init__(self, canvas: "Canvas", bands: int = 5, dither: float = 0.55) -> None:
-        self.c = canvas
-        self.bands = max(2, bands)
-        self.dither = dither
-
-    def apply(
-        self,
-        mat: Ramp,
-        key=(-0.62, -0.78),
-        rim: RGBA | None = None,
-        rim_dir=(0.7, -0.5),
-        ao: float = 0.35,
-        strength: float = 1.0,
-    ) -> None:
-        c = self.c
-        dist = c._distance_field()
-        if not dist:
-            return
-        maxd = max(dist.values())
-
-        kx, ky = _norm(key)
-        rx, ry = _norm(rim_dir)
-
-        for (x, y), d in dist.items():
-            if c.px[x, y][3] == 0:
-                continue
-            nx, ny = _surface_normal(dist, x, y)
-
-            lam = nx * kx + ny * ky
-            depth = min(1.0, d / max(1.0, maxd * 0.7))
-
-            # raw lighting term, then quantised into hard bands
-            t = 0.52 + (lam * 0.34 + (depth - 0.45) * 0.20) * strength
-            t = max(0.0, min(1.0, t))
-            band = t * (self.bands - 1)
-            low = int(band)
-            frac = band - low
-            # ordered dithering pushes a pixel up one band when its threshold
-            # falls below the fractional part, which reads as a texture rather
-            # than as a gradient
-            if frac > bayer(x, y) * self.dither + (1 - self.dither) * 0.5:
-                low = min(self.bands - 1, low + 1)
-            value = mat.at(low / (self.bands - 1))
-
-            # ambient occlusion in the crevices where the form folds back
-            if ao > 0 and d <= 1.5:
-                crowd = _crowding(c, x, y)
-                if crowd > 0.55:
-                    value = mix(value, mat.deep, ao * (crowd - 0.55) / 0.45)
-
-            c.px[x, y] = value
-
-        if rim is not None:
-            self.rim_light(rim, (rx, ry))
-
-    def rim_light(self, color: RGBA, direction) -> None:
-        """A cool back-light along one edge. Cheap, and it lifts a sprite off
-        the background more than any amount of extra interior detail."""
-        c = self.c
-        dx, dy = _norm(direction)
-        for y in range(c.h):
-            for x in range(c.w):
-                if c.px[x, y][3] == 0:
-                    continue
-                ox = int(round(x + dx * 1.4))
-                oy = int(round(y + dy * 1.4))
-                if c.get(ox, oy)[3] == 0:
-                    c.px[x, y] = mix(c.px[x, y], color, 0.62)
-
-
 def _norm(v) -> tuple[float, float]:
     x, y = v
     n = math.hypot(x, y) or 1.0
@@ -640,9 +560,14 @@ TRANSITION_HI = 0.66
 # game, not of any one painter - a creature, an icon and a tree have to come
 # out of the same pen or the screen reads as three games at once.
 
-#: Cel tones per material: shadow, base, highlight. A fourth would start to
-#: look like a gradient, which is the thing this style is not.
-BANDS = 3
+#: Cel tones per material.
+#:
+#: Five, not three. Three is enough to say "this side faces the light" and not
+#: enough to say what shape the thing is: a torso, an arm and a helmet all came
+#: out as flat slabs with one bright edge. Five keeps every tone a hard step -
+#: no dithering, no gradient, still unmistakably cel - while giving a limb a
+#: core shadow, a turn and a highlight, which is what reads as round.
+BANDS = 5
 
 #: No interleaving between tones. Dither is what pixel art uses to fake more
 #: colours than it has; flat cartoon art wants the hard edge instead.
@@ -653,10 +578,11 @@ DITHER = 0.0
 #: highlight toward the light.
 AMBIENT = 0.14
 
-#: Where the three tones sit on the material ramp. Pulled in from the ends:
-#: a cel shadow is a darker version of the colour, not black, and a cel
-#: highlight is a lighter version of it, not white.
-SPAN = (0.30, 0.82)
+#: Where the tones sit on the material ramp. Pulled in from the ends: a cel
+#: shadow is a darker version of the colour, not black, and a cel highlight is
+#: a lighter version of it, not white. Widened a little with the extra bands,
+#: so the added steps buy range rather than subdividing the same narrow one.
+SPAN = (0.24, 0.88)
 
 #: Ink line thickness, in *logical* units. Two reads as a drawn line at the
 #: size these sprites are shown; one reads as an artefact.

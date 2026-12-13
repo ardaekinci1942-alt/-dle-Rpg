@@ -19,7 +19,7 @@ without the owner asking:
   `tools/art/` — characters, all 70 enemies, item icons, zone backdrops, the
   emblem. Nothing is licensed or hand-drawn externally. New art means a new
   painter in that pipeline, not a new PNG committed by hand.
-- **Style**: bold flat cartoon. Three cel tones per material, no dithering, no
+- **Style**: bold flat cartoon. Five cel tones per material, no dithering, no
   gradients, and a thick ink line around every silhouette — sprites, icons,
   scenery and UI alike. The house style lives in the constants at the top of
   `tools/art/pixel.py` and in the tokens at the top of `src/ui/styles.css`;
@@ -265,6 +265,14 @@ parallel strips give parallax and no depth at all. The far band is drawn
 treeline is a landmark nobody sees, which is how Frostpeak spent a build as a
 white void. Haze sells distance, but only in small doses - past about a third
 it eats the silhouette it was meant to push back.
+
+**Five cel tones, not three.** Three is enough to say which side faces the
+light and not enough to say what shape a thing is: torsos, arms and helmets
+all came out as flat slabs with one bright edge. Five keeps every tone a hard
+step - no dithering, no gradient, still unmistakably cel - while giving a limb
+a core shadow, a turn and a highlight, which is what reads as round. `SPAN`
+widened with them so the extra steps buy range rather than subdividing the
+same narrow one.
 
 **Characters are supersampled.** `ART_SCALE` in `tools/art/pixel.py` is how many
 device pixels one logical unit of character art is worth. Painters keep drawing

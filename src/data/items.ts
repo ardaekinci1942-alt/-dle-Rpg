@@ -180,9 +180,6 @@ export const ITEM_BASES: ItemBase[] = [
 export const BASE_BY_ID: Record<string, ItemBase> = Object.fromEntries(
   ITEM_BASES.map((b) => [b.id, b]),
 );
-
-export const WEAPON_BASES = ITEM_BASES.filter((b) => b.slot === 'weapon');
-
 // --------------------------------------------------------------------------
 // affixes
 // --------------------------------------------------------------------------
@@ -561,34 +558,6 @@ export function itemQuality(item: Item): number {
   for (const affix of item.affixes) values.push(affix.roll);
   if (!values.length) return 0.5;
   return values.reduce((a, b) => a + b, 0) / values.length;
-}
-
-/** Which build an item leans toward, from its base, affixes and set. */
-export function itemBuild(item: Item): BuildTag | null {
-  const tally: Partial<Record<BuildTag, number>> = {};
-  const base = BASE_BY_ID[item.base];
-  if (base?.affinity) tally[base.affinity] = (tally[base.affinity] ?? 0) + 1;
-  if (item.set) {
-    const set = SET_BY_ID[item.set];
-    if (set) tally[set.build] = (tally[set.build] ?? 0) + 3;
-  }
-  if (item.unique) {
-    const unique = UNIQUE_BY_ID[item.unique];
-    if (unique?.build) tally[unique.build] = (tally[unique.build] ?? 0) + 2;
-  }
-  for (const affix of item.affixes) {
-    const build = AFFIX_BY_ID[affix.id]?.build;
-    if (build) tally[build] = (tally[build] ?? 0) + 1;
-  }
-  let best: BuildTag | null = null;
-  let bestCount = 1;
-  for (const [tag, count] of Object.entries(tally) as [BuildTag, number][]) {
-    if (count > bestCount) {
-      best = tag;
-      bestCount = count;
-    }
-  }
-  return best;
 }
 
 /** Rough single-number power estimate, for sorting and upgrade arrows. */

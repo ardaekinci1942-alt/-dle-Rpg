@@ -310,11 +310,6 @@ export const TALENTS: TalentDef[] = [
 /** Branch order used by the talent screen. */
 export const BRANCHES = ['fury', 'precision', 'arcana', 'bulwark', 'core'] as const;
 export type Branch = (typeof BRANCHES)[number];
-
-export function talentsOfBranch(branch: Branch): TalentDef[] {
-  return TALENTS.filter((t) => t.branch === branch);
-}
-
 export const TALENT_BY_ID: Record<string, TalentDef> = Object.fromEntries(TALENTS.map((t) => [t.id, t]));
 
 export const ACTIVE_TALENTS = TALENTS.filter((t) => t.kind === 'active');

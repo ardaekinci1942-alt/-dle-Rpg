@@ -17,7 +17,6 @@ from pixel import (
 )
 
 ICON = 48
-C = ICON // 2
 OUTLINE = hex_to_rgba("#0c0817", 250)
 
 

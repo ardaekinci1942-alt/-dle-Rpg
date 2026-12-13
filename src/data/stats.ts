@@ -148,23 +148,6 @@ export function addStats(target: Stats, source: Partial<Stats>): Stats {
   }
   return target;
 }
-
-export function sumStats(...sources: Partial<Stats>[]): Stats {
-  const out = emptyStats();
-  for (const s of sources) addStats(out, s);
-  return out;
-}
-
-/** Scales every entry, used for partial-strength buffs and set bonuses. */
-export function scaleStats(source: Partial<Stats>, factor: number): Partial<Stats> {
-  const out: Partial<Stats> = {};
-  for (const key of STAT_KEYS) {
-    const v = source[key];
-    if (v) out[key] = v * factor;
-  }
-  return out;
-}
-
 /** Non-zero entries only, in declaration order - the order tooltips read best in. */
 export function statEntries(stats: Partial<Stats>): [StatKey, number][] {
   const out: [StatKey, number][] = [];
@@ -178,8 +161,6 @@ export function statEntries(stats: Partial<Stats>): [StatKey, number][] {
 
 /** Stats that read as a damage type on a tooltip, in display order. */
 export const ELEMENTAL_KEYS = ['fireDamage', 'coldDamage', 'lightningDamage'] as const;
-export type ElementalKey = (typeof ELEMENTAL_KEYS)[number];
-
 /**
  * Which build a stat pushes toward. The character sheet uses this to name the
  * archetype a player has drifted into, which is most of what makes a build
