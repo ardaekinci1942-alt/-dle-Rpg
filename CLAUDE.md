@@ -19,12 +19,15 @@ without the owner asking:
   `tools/art/` — characters, all 70 enemies, item icons, zone backdrops, the
   emblem. Nothing is licensed or hand-drawn externally. New art means a new
   painter in that pipeline, not a new PNG committed by hand.
-- **Style**: bold flat cartoon. Five cel tones per material, no dithering, no
-  gradients, and a thick ink line around every silhouette — sprites, icons,
-  scenery and UI alike. The house style lives in the constants at the top of
+- **Style**: lit, not filled. A real shading model - lambert, a Blinn-Phong
+  highlight and a rim - sampled continuously along each material's ramp, with
+  cool shadows and warm highlights, anti-aliased edges and a hairline ink.
+  This replaced five flat cel tones and a thick cartoon border at the owner's
+  request. The house style lives in the constants at the top of
   `tools/art/pixel.py` and in the tokens at the top of `src/ui/styles.css`;
-  both sides read from one pen on purpose, and the UI is deliberately
-  single-theme because the stage it frames is a bright outdoor scene.
+  both sides read from one pen on purpose, so the interface carries the same
+  depth the sprites do, and the UI is deliberately single-theme because the
+  stage it frames is a bright outdoor scene.
 
 ## Stack
 
@@ -281,13 +284,37 @@ treeline is a landmark nobody sees, which is how Frostpeak spent a build as a
 white void. Haze sells distance, but only in small doses - past about a third
 it eats the silhouette it was meant to push back.
 
-**Five cel tones, not three.** Three is enough to say which side faces the
-light and not enough to say what shape a thing is: torsos, arms and helmets
-all came out as flat slabs with one bright edge. Five keeps every tone a hard
-step - no dithering, no gradient, still unmistakably cel - while giving a limb
-a core shadow, a turn and a highlight, which is what reads as round. `SPAN`
-widened with them so the extra steps buy range rather than subdividing the
-same narrow one.
+**Lit, not banded.** `BANDS = 0` is continuous shading, and the quantisation
+machinery survives only for callers that ask for cel steps. Banding is what
+made every surface read as cut paper, and no number of extra steps turns a
+staircase into a curve. The model is lambert for form, a Blinn-Phong
+highlight for material - a tight exponent reads as metal, a loose one as
+plastic - and a rim where the surface turns away from the viewer, which is
+what separates a character from the backdrop now that the ink line is a
+hairline. The rim is gated on the lambert term: given a floor it puts a cold
+edge on the shadow side of everything, which reads as fog rather than light.
+
+**Shadows are cool and highlights are warm.** A material ramp that only
+changes brightness - the same hue darker and lighter - is what makes rendered
+art look like a coloured-in drawing. Real surfaces shift temperature across a
+form and the eye reads that as light long before it reads the value.
+
+**Edges are anti-aliased, and that is free.** Painters draw into
+`ART_SCALE = 4` device pixels per logical unit and `save` keeps half of them.
+A procedural painter sets whole pixels, so without the downsample every
+silhouette is a staircase. The cost is four times the pixels while rendering
+and *nothing* in the shipped file: smoothing an edge turns a handful of tones
+into tens of thousands, so `save` quantises back to 255 colours - a mean error
+under one level per channel, invisible - and a sprite that was 67KB hard-edged
+lands at 41KB anti-aliased. Sharper art, lighter bundle.
+
+**A swing is held, not played evenly.** `ClipDef.holds` gives each frame a
+multiple of the clip's base duration, and the animator walks a timeline built
+from them, so a held frame costs the time it is held and the clip grows with
+it. A strike that gives its impact the same 71ms as its wind-up has no weight:
+the shape that reads is quick in, held on contact (~185ms), loose on the way
+out. Idle pauses at the top and bottom of its breath rather than sliding
+evenly between them.
 
 **Characters are supersampled.** `ART_SCALE` in `tools/art/pixel.py` is how many
 device pixels one logical unit of character art is worth. Painters keep drawing

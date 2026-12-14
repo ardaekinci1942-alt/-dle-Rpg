@@ -917,7 +917,9 @@ export class BattleStage {
     ctx.globalAlpha = 1;
 
     if (img) {
-      ctx.imageSmoothingEnabled = false;
+      // Scaled down from its source, so it wants the same smoothing the
+      // characters get.
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
     } else {
       ctx.fillStyle = '#c98a08';

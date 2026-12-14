@@ -12,16 +12,33 @@ export interface ClipDef {
   frames: number;
   fps: number;
   loop: boolean;
+  /**
+   * How long each frame is held, as a multiple of the clip's base frame.
+   *
+   * A clip played at a flat rate is a metronome, and a swing that gives its
+   * impact the same seventy-one milliseconds as its wind-up has no weight at
+   * all. The shape that reads as a strike is quick in, *held* on contact, and
+   * loose on the way out - a hold of two and a half on the impact frame, not
+   * a faster clip. Omitted means every frame is even, which is what a walk
+   * cycle wants.
+   */
+  holds?: number[];
 }
 
 export type ClipName = 'idle' | 'walk' | 'attack' | 'hurt' | 'die';
 
 export const CLIPS: ClipDef[] = [
-  { name: 'idle', frames: 4, fps: 6, loop: true },
+  // Breathing pauses at the top and bottom of its arc rather than sliding
+  // evenly between them.
+  { name: 'idle', frames: 4, fps: 6, loop: true, holds: [1.35, 0.8, 1.35, 0.8] },
   { name: 'walk', frames: 6, fps: 10, loop: true },
-  { name: 'attack', frames: 5, fps: 14, loop: false },
-  { name: 'hurt', frames: 2, fps: 12, loop: false },
-  { name: 'die', frames: 5, fps: 10, loop: false },
+  // Wind-up, strike, hold, recover: ~95ms into the swing, 185ms on contact,
+  // and the follow-through carries the rest.
+  { name: 'attack', frames: 5, fps: 14, loop: false, holds: [1.3, 1.3, 2.6, 1.0, 1.4] },
+  // A flinch lands hard and lets go.
+  { name: 'hurt', frames: 2, fps: 12, loop: false, holds: [1.7, 0.9] },
+  // Gives way, then settles.
+  { name: 'die', frames: 5, fps: 10, loop: false, holds: [0.8, 0.85, 1.1, 1.35, 2.1] },
 ];
 
 /** Frame index where each clip starts inside the strip. */
@@ -52,6 +69,25 @@ export const FRAME_UNITS = 96;
 const BY_NAME: Record<ClipName, ClipDef> = Object.fromEntries(
   CLIPS.map((c) => [c.name, c]),
 ) as Record<ClipName, ClipDef>;
+
+/**
+ * When each frame ends, in seconds from the start of its clip.
+ *
+ * Built once. The animator looks up a frame by walking this, so a held frame
+ * costs exactly the time it is held and the clip's total length grows with
+ * it - which is the point: a strike that pauses on contact is a longer strike.
+ */
+const TIMELINE: Record<ClipName, { ends: number[]; total: number }> =
+  Object.fromEntries(CLIPS.map((c) => {
+    const base = 1 / c.fps;
+    const ends: number[] = [];
+    let at = 0;
+    for (let i = 0; i < c.frames; i++) {
+      at += base * (c.holds?.[i] ?? 1);
+      ends.push(at);
+    }
+    return [c.name, { ends, total: at }];
+  })) as Record<ClipName, { ends: number[]; total: number }>;
 
 /**
  * Priority decides which animation wins when two want to play at once.
@@ -93,7 +129,7 @@ export class Animator {
   update(dt: number): void {
     const def = BY_NAME[this.clip];
     this.elapsed += dt;
-    const duration = def.frames / def.fps;
+    const duration = TIMELINE[this.clip].total;
     if (this.elapsed < duration) return;
 
     if (def.loop) {
@@ -111,15 +147,15 @@ export class Animator {
 
   /** Index into the strip for the current moment. */
   get frame(): number {
-    const def = BY_NAME[this.clip];
-    const step = Math.min(def.frames - 1, Math.floor(this.elapsed * def.fps));
+    const { ends } = TIMELINE[this.clip];
+    let step = 0;
+    while (step < ends.length - 1 && this.elapsed >= ends[step]) step++;
     return CLIP_OFFSET[this.clip] + step;
   }
 
   /** 0..1 through the current clip, for syncing effects to a swing. */
   get progress(): number {
-    const def = BY_NAME[this.clip];
-    return Math.min(1, this.elapsed / (def.frames / def.fps));
+    return Math.min(1, this.elapsed / TIMELINE[this.clip].total);
   }
 
   reset(name: ClipName = 'idle'): void {

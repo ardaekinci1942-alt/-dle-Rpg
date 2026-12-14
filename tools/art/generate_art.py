@@ -20,7 +20,7 @@ from forge import (
     CLIPS, FRAME_COUNT, HERO_TIERS, Pose, SIZE as SPRITE_SIZE, Spec, hero_weapon,
     paint_hero, pose_for, render_strip,
 )
-from pixel import ART_SCALE, Canvas
+from pixel import ART_SCALE, SUPERSAMPLE, Canvas
 from icons import ICONS
 from palette import ZONE_SKIES
 
@@ -207,7 +207,9 @@ def main() -> int:
     manifest["animation"] = {
         # Source pixels per frame, which the supersample makes larger than
         # the logical size the painters draw in.
-        "size": SPRITE_SIZE * ART_SCALE,
+        # What lands in the file, not what was rendered: painters draw at
+        # ART_SCALE and `save` throws SUPERSAMPLE of it away again.
+        "size": SPRITE_SIZE * ART_SCALE // SUPERSAMPLE,
         "frames": FRAME_COUNT,
         "clips": [{"name": c.name, "frames": c.frames, "fps": c.fps, "loop": c.loop}
                   for c in CLIPS],

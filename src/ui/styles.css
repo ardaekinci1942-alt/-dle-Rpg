@@ -53,9 +53,21 @@
   --legendary:  #f09019;
   --mythic:     #f5325c;
 
-  /* the sticker look: an ink border and a hard offset shadow, no blur */
+  /* Depth, now that the art has it.
+     The sticker look - a flat fill, a hard border and an offset block of
+     shadow - was the right frame for flat cel sprites. It reads as cardboard
+     next to art that is lit, so panels get a shallow vertical gradient, a lit
+     top edge and a shadow that actually falls off. The border stays, thinner:
+     it is what keeps a panel legible over a bright outdoor scene. */
   --ink-w:      2px;
   --drop:       0 3px 0 rgba(38,43,58,0.22);
+  --sheen:      linear-gradient(180deg, rgba(255,255,255,0.14) 0%,
+                  rgba(255,255,255,0.02) 42%, rgba(12,16,28,0.08) 100%);
+  --sheen-dark: linear-gradient(180deg, rgba(255,255,255,0.10) 0%,
+                  rgba(255,255,255,0.01) 46%, rgba(0,0,0,0.16) 100%);
+  --lip:        inset 0 1px 0 rgba(255,255,255,0.22);
+  --lip-dark:   inset 0 1px 0 rgba(255,255,255,0.13);
+  --cast:       0 2px 5px rgba(12,16,28,0.28), 0 1px 0 rgba(12,16,28,0.4);
   --drop-lg:    0 5px 0 rgba(38,43,58,0.26);
 
   --radius:     14px;
@@ -132,7 +144,11 @@ button, .tab, .chip, .item-cell, .cooldown, .currency, .zone-card, .dungeon,
   filter: brightness(0.93);
 }
 
-.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+/* Smooth, not pixelated.
+   The art is anti-aliased now and drawn at roughly half its source size, so
+   nearest-neighbour throws away exactly the smoothing the pipeline spends
+   four times the pixels to produce - it would put the staircase back. */
+.pixel { image-rendering: auto; }
 
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.45; }
@@ -1075,7 +1091,7 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
    ========================================================================== */
 .sprite-face {
   display: block;
-  image-rendering: pixelated;
+  image-rendering: auto;
   background-repeat: no-repeat;
   background-position: 0 0;
 }
@@ -1639,3 +1655,38 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 }
 .top-settings img { width: 22px; height: 22px; }
 .top-settings:active { transform: translateY(2px); filter: brightness(0.93); }
+
+/* ==========================================================================
+   depth
+   --------------------------------------------------------------------------
+   One pass over the surfaces, now that the sprites are lit rather than
+   filled. Every rule here is the same idea: a lit top edge, a shallow
+   gradient down the face, and a shadow that falls off instead of sitting
+   underneath as a solid block. Nothing moves; the layout is unchanged.
+   ========================================================================== */
+.panel {
+  background-image: var(--sheen);
+  box-shadow: var(--lip), var(--cast);
+}
+.btn {
+  background-image: var(--sheen);
+  box-shadow: var(--lip), var(--cast);
+}
+.btn.primary { background-image: var(--sheen-dark); }
+.btn:active:not(:disabled) { box-shadow: var(--lip), 0 1px 2px rgba(12,16,28,0.3); }
+
+.item-cell { background-image: var(--sheen); box-shadow: var(--lip), var(--cast); }
+.hud, .chest-strip, .cooldown, .currency, .zone-card, .dungeon, .item-row,
+.hero-chip, .top-settings {
+  background-image: var(--sheen-dark);
+  box-shadow: var(--lip-dark), var(--cast);
+}
+.tabbar { box-shadow: 0 -2px 10px rgba(12,16,28,0.22); }
+.tab.active { background-image: var(--sheen-dark); }
+
+/* The bars read as filled tubes rather than painted rectangles. */
+.bar { box-shadow: inset 0 2px 3px rgba(12,16,28,0.45); }
+.bar-fill {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.3) 0%,
+    rgba(255,255,255,0.05) 52%, rgba(0,0,0,0.14) 100%);
+}

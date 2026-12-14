@@ -53,6 +53,15 @@ def saturate(color: RGBA, amount: float) -> RGBA:
     )
 
 
+#: Shadows take the colour of the sky they are lit by, highlights the colour
+#: of the key. Shifting only the brightness of a material - the same hue made
+#: darker and lighter - is the thing that makes rendered art look like a
+#: coloured-in drawing: real surfaces change temperature across a form, and
+#: the eye reads that as light long before it reads the value.
+SHADOW_TINT = (74, 104, 168, 255)
+LIGHT_TINT = (255, 236, 194, 255)
+
+
 @dataclass(frozen=True)
 class Ramp:
     """A material: five stops from deep shadow to specular highlight."""
@@ -61,11 +70,11 @@ class Ramp:
 
     @property
     def deep(self) -> RGBA:
-        return shift(saturate(self.base, 0.15), -0.45)
+        return mix(shift(saturate(self.base, 0.18), -0.62), SHADOW_TINT, 0.22)
 
     @property
     def shadow(self) -> RGBA:
-        return shift(saturate(self.base, 0.08), -0.24)
+        return mix(shift(saturate(self.base, 0.10), -0.34), SHADOW_TINT, 0.13)
 
     @property
     def mid(self) -> RGBA:
@@ -73,11 +82,11 @@ class Ramp:
 
     @property
     def light(self) -> RGBA:
-        return shift(self.base, 0.20)
+        return mix(shift(self.base, 0.21), LIGHT_TINT, 0.10)
 
     @property
     def spec(self) -> RGBA:
-        return shift(self.base, 0.44)
+        return mix(shift(self.base, 0.46), LIGHT_TINT, 0.26)
 
     @property
     def line(self) -> RGBA:
@@ -396,7 +405,19 @@ class Canvas:
 
     def save(self, path: str, scale: int = 1) -> None:
         img = self.scaled(scale) if scale > 1 else self.img
-        img.save(path)
+        if SUPERSAMPLE > 1:
+            # Box-filtered down to the shipped size: this is where the
+            # hard-edged pixels a painter sets turn into a smooth edge.
+            img = img.resize((max(1, img.width // SUPERSAMPLE),
+                              max(1, img.height // SUPERSAMPLE)), Image.LANCZOS)
+        # Palettised, because anti-aliasing is expensive in a way flat colour
+        # was not: smoothing every edge turns a handful of tones into tens of
+        # thousands, and the wolf went from 67KB to 239KB. Quantising it back
+        # to 255 costs a mean error under one level per channel - invisible -
+        # and lands at 41KB, which is smaller than the hard-edged sprite it
+        # replaces. The whole bundle gets sharper art *and* gets lighter.
+        img.quantize(colors=255, method=Image.FASTOCTREE,
+                     dither=Image.Dither.NONE).save(path, optimize=True)
 
     def trim_to(self, width: int, height: int) -> "Canvas":
         """Re-frames into a different logical size, keeping the device scale."""
@@ -560,33 +581,52 @@ TRANSITION_HI = 0.66
 # game, not of any one painter - a creature, an icon and a tree have to come
 # out of the same pen or the screen reads as three games at once.
 
-#: Cel tones per material.
+#: Cel tones per material, or 0 for continuous shading.
 #:
-#: Five, not three. Three is enough to say "this side faces the light" and not
-#: enough to say what shape the thing is: a torso, an arm and a helmet all came
-#: out as flat slabs with one bright edge. Five keeps every tone a hard step -
-#: no dithering, no gradient, still unmistakably cel - while giving a limb a
-#: core shadow, a turn and a highlight, which is what reads as round.
-BANDS = 5
+#: Zero. Banding is what made every surface read as cut paper: a limb got one
+#: flat tone for the lit side and one for the dark, and no amount of extra
+#: steps turns a staircase into a curve. The lighting below is a real shading
+#: model now - lambert, a Blinn-Phong highlight and a rim - sampled smoothly
+#: along the material ramp, which is what makes a shoulder look like a
+#: shoulder rather than a shape filled with two colours.
+BANDS = 0
 
-#: No interleaving between tones. Dither is what pixel art uses to fake more
-#: colours than it has; flat cartoon art wants the hard edge instead.
+#: No interleaving between tones. With continuous shading there is no seam to
+#: dither across; it survives only for callers that ask for banding.
 DITHER = 0.0
 
-#: Low, so the shadow tone actually appears. With the bands above this puts
-#: the far edge in shadow, most of the form in its base colour, and a cap of
-#: highlight toward the light.
-AMBIENT = 0.14
+#: Low, so the shadow side actually goes dark. The rim light below is what
+#: keeps a dark silhouette from disappearing into a dark backdrop, which is
+#: the job the heavy ink line used to do badly.
+AMBIENT = 0.09
 
-#: Where the tones sit on the material ramp. Pulled in from the ends: a cel
-#: shadow is a darker version of the colour, not black, and a cel highlight is
-#: a lighter version of it, not white. Widened a little with the extra bands,
-#: so the added steps buy range rather than subdividing the same narrow one.
-SPAN = (0.24, 0.88)
+#: Where the tones sit on the material ramp. Nearly the whole range now: with
+#: continuous shading the ends are a deep shadow and a bright highlight, not
+#: the two extremes of a three-step staircase that had to be pulled in to stop
+#: it reading as black and white.
+SPAN = (0.06, 0.97)
 
-#: Ink line thickness, in *logical* units. Two reads as a drawn line at the
-#: size these sprites are shown; one reads as an artefact.
-INK_WEIGHT = 2
+#: Blinn-Phong highlight. The tightness is what reads as material: a low
+#: exponent spreads the highlight over the whole form and looks like plastic,
+#: a high one keeps it to a glint and looks like metal.
+SPEC_POWER = 22.0
+SPEC_STRENGTH = 0.40
+SPEC_COLOR = (255, 250, 236, 255)
+
+#: Light wrapping around the silhouette from behind. This is what separates a
+#: character from the backdrop now that the ink line is a hairline, and it is
+#: the single thing that most makes a flat sprite look lit rather than filled.
+RIM_POWER = 3.4
+RIM_STRENGTH = 0.46
+RIM_COLOR = (176, 214, 255, 255)
+
+#: Ink line thickness, in *logical* units.
+#:
+#: One. A two-unit line is a cartoon convention, and it fights shading that is
+#: trying to describe a surface: the eye reads the border, not the form. A
+#: hairline still separates the character from the backdrop, and the rim light
+#: does the rest - which is how it is done when the art is meant to look lit.
+INK_WEIGHT = 1
 
 #: How many device pixels one logical unit of character art is worth.
 #:
@@ -595,7 +635,17 @@ INK_WEIGHT = 2
 #: means in practice. At two it is resolved finely enough to read as drawn.
 #: Only characters and icons pay for it; the scenery is flat colour, where the
 #: extra pixels would buy nothing but file size.
-ART_SCALE = 2
+ART_SCALE = 4
+
+#: How much of `ART_SCALE` is thrown away again when a file is written.
+#:
+#: Painters draw into four device pixels per logical unit and the PNG keeps
+#: two, which is what anti-aliases every edge in the game. A procedural
+#: painter sets whole pixels, so without this every silhouette is a staircase
+#: and every curve is a flight of steps - the single thing that most separates
+#: art that looks drawn from art that looks plotted. It costs four times the
+#: pixels while rendering and nothing at all in the shipped file.
+SUPERSAMPLE = 2
 
 
 def _n3(v):
@@ -610,36 +660,63 @@ class Shaded:
     def __init__(self, canvas: "Canvas", bands: int = BANDS, dither: float = DITHER,
                  light=LIGHT, ambient: float = AMBIENT, span=SPAN) -> None:
         self.c = canvas
-        self.bands = max(2, bands)
+        # 0 means continuous; anything else is that many cel steps.
+        self.bands = bands if bands <= 0 else max(2, bands)
         self.dither = dither
         self.light = _n3(light)
         self.ambient = ambient
         self.span = span
+        # Viewer at (0, 0, 1); the Blinn-Phong halfway vector never changes.
+        lx, ly, lz = self.light
+        self.half = _n3((lx, ly, lz + 1.0))
 
-    # -- tone helper -------------------------------------------------------
+    # -- shading -----------------------------------------------------------
     def _tone(self, mat: Ramp, lam: float, x: int, y: int, bias: float = 0.0,
-              dither: bool = True) -> RGBA:
+              dither: bool = True, n: tuple[float, float, float] | None = None) -> RGBA:
+        """The lit colour of one pixel.
+
+        Lambert for the form, a Blinn-Phong highlight for the material, and a
+        rim where the surface turns away from the viewer. The last two need
+        the surface normal; callers that only have a flat facet pass none and
+        get the diffuse term alone, which is right for a plate anyway.
+        """
         t = max(0.0, min(1.0, self.ambient + lam * (1.0 - self.ambient) + bias))
-        band = t * (self.bands - 1)
-        low = int(band)
-        frac = band - low
 
-        # Dither only inside a narrow seam between two bands. Dithering the
-        # whole range turns every surface into static; a flat facet has a
-        # constant fraction, so half its pixels would jump a band for no
-        # reason. Clean bands with a broken edge is what reads as pixel art.
-        if dither and self.dither > 0 and TRANSITION_LO < frac < TRANSITION_HI:
-            local = (frac - TRANSITION_LO) / (TRANSITION_HI - TRANSITION_LO)
-            if local > bayer(x, y):
+        if self.bands > 0:
+            band = t * (self.bands - 1)
+            low = int(band)
+            frac = band - low
+            # Dither only inside a narrow seam between two bands. Dithering
+            # the whole range turns every surface into static.
+            if dither and self.dither > 0 and TRANSITION_LO < frac < TRANSITION_HI:
+                if (frac - TRANSITION_LO) / (TRANSITION_HI - TRANSITION_LO) > bayer(x, y):
+                    low += 1
+            elif frac >= TRANSITION_HI:
                 low += 1
-        elif frac >= TRANSITION_HI:
-            low += 1
+            t = min(self.bands - 1, low) / (self.bands - 1)
 
-        # Sampled across `span` rather than the whole ramp: the darkest cel
-        # tone is a shade of the colour, not the near-black the ramp ends on.
         lo, hi = self.span
-        step = min(self.bands - 1, low) / (self.bands - 1)
-        return mat.at(lo + (hi - lo) * step)
+        out = mat.at(lo + (hi - lo) * t)
+        if n is None:
+            return out
+
+        nx, ny, nz = n
+        # Blinn-Phong: the halfway vector between the key light and a viewer
+        # looking straight down the z axis.
+        hx, hy, hz = self.half
+        spec = nx * hx + ny * hy + nz * hz
+        if spec > 0.0:
+            out = mix(out, SPEC_COLOR, (spec ** SPEC_POWER) * SPEC_STRENGTH)
+        # Rim: brightest where the surface is edge-on to the viewer, and only
+        # on the side the key light can actually reach around to.
+        facing = 1.0 - max(0.0, min(1.0, nz))
+        if facing > 0.0:
+            # Only where the key can actually reach around the form. Adding a
+            # floor here put a cold edge on the shadow side of everything,
+            # which reads as fog rather than as light.
+            rim = (facing ** RIM_POWER) * max(0.0, lam)
+            out = mix(out, RIM_COLOR, rim * RIM_STRENGTH)
+        return out
 
     def _lambert(self, nx: float, ny: float, nz: float) -> float:
         lx, ly, lz = self.light
@@ -658,7 +735,8 @@ class Shaded:
                 if r2 > 1.0:
                     continue
                 nz = math.sqrt(max(0.0, 1.0 - r2)) * squash
-                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias,
+                                                 n=(nx, ny, nz)))
 
     def capsule(self, x0: float, y0: float, x1: float, y1: float,
                 w0: float, w1: float, mat: Ramp, bias: float = 0.0) -> None:
@@ -692,7 +770,8 @@ class Shaded:
                 ny = py * u
                 xx = int(round(cx * sc + px * k))
                 yy = int(round(cy * sc + py * k))
-                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias,
+                                                 n=(nx, ny, nz)))
 
     def slab(self, points, mat: Ramp, normal=(0.0, 0.0, 1.0), bias: float = 0.0,
              edge_light: bool = True) -> None:
@@ -736,7 +815,8 @@ class Shaded:
                 nz = math.sqrt(max(0.0, 1.0 - u * u))
                 xx = int(round(cx * sc + k))
                 yy = int(round(y * sc))
-                self.c.setdev(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias))
+                self.c.setdev(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias,
+                                                 n=(u, -0.25, nz)))
 
     def blade(self, x0: float, y0: float, x1: float, y1: float, width: float,
               mat: Ramp, taper: float = 0.35) -> None:
@@ -767,7 +847,8 @@ class Shaded:
                 bias = 0.30 if abs(u) < 0.28 else 0.0     # central fuller
                 xx = int(round(cx * sc + px * k))
                 yy = int(round(cy * sc + py * k))
-                self.c.setdev(xx, yy, self._tone(mat, lam, xx, yy, bias))
+                self.c.setdev(xx, yy, self._tone(mat, lam, xx, yy, bias,
+                                                 n=(px * face, py * face, nz)))
 
 
 def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
