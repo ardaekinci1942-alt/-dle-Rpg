@@ -20,7 +20,7 @@ import { preloadZone } from '../../render/assets';
 import { enemiesOfZone, bossOfZone } from '../../data/enemies';
 import { t, tKey } from '../../i18n';
 import { bar, h, pixelImg, replace } from '../dom';
-import { forgeStrip, gearStrip, hudStrip, skillStrip } from './home';
+import { gearStrip, hudStrip } from './home';
 import { itemName } from '../../game/naming';
 import { CHEST_CAP, CHEST_MS, chestEta, chestProgress, chestsWaiting } from '../../game/chests';
 import { iconUrl, itemCell, openModal, toast, zoneTitle } from '../components';
@@ -187,12 +187,17 @@ export class BattleScreen {
 
   /** The panels under the stage: gear, then the forge. */
   private renderHome(): void {
+    // The cache, the numbers, and the gear. Nothing else.
+    //
+    // The skill strip listed the same abilities as the bar above the stage,
+    // and the forge panel duplicated a screen one tap away in town - two
+    // whole panels of scrolling that told the player nothing new. What is
+    // left is what a player touches every minute, and a badge on the tab
+    // says when there is something waiting behind the rest.
     replace(this.homeBody,
       this.chestStrip(),
       hudStrip(this.game),
-      gearStrip(this.game, () => this.renderHome()),
-      skillStrip(this.game),
-      forgeStrip(this.game, () => this.renderHome()));
+      gearStrip(this.game, () => this.renderHome()));
   }
 
   /**
@@ -203,8 +208,12 @@ export class BattleScreen {
    * between rewards read as nothing happening.
    */
   private chestStrip(): HTMLElement {
-    const strip = h('div', {
+    // A real button, not a div with a handler: iOS does not reliably deliver
+    // a tap to a non-interactive element, and this is one of the two things
+    // on the home screen a player taps on purpose.
+    const strip = h('button', {
       class: 'chest-strip',
+      type: 'button',
       title: t('chest.hint', { mins: Math.round(CHEST_MS / 60000), cap: CHEST_CAP }),
       onclick: () => {
         // Silence is the wrong answer to a tap. If none is ready, say when one

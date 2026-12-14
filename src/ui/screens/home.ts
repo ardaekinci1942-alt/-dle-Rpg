@@ -1,26 +1,19 @@
 /**
- * The things that used to be behind a tab.
+ * The two strips that sit under the battle stage.
  *
- * The reference this game is measured against puts the whole loop on one
- * screen: you watch the fight, your gear is directly under it, and the forge
- * that eats your gold is under that. Nothing is hunted for. These are the
- * pieces that get stacked below the battle stage to do the same - the deeper
- * screens still exist, but a player never *has* to go looking for the two
- * things they touch every minute.
+ * The home screen carries the loop: you watch the fight, the numbers it
+ * produces are right under it, and your gear is under that. Everything else
+ * lives on its own screen with a badge on the tab when it wants attention -
+ * a panel that repeats what is already on screen is clutter, not access.
  */
 
-import { fmt, fmtClock } from '../../core/format';
+import { fmt } from '../../core/format';
 import { EQUIP_SLOTS, type EquipSlot } from '../../data/items';
-import { FORGE_UPGRADES, upgradeCost } from '../../data/upgrades';
-import { ACTIVE_TALENTS, talentCooldown, talentScale } from '../../data/skills';
-import { STAT_META } from '../../data/stats';
 import type { Game } from '../../game/game';
 import { itemName } from '../../game/naming';
-import { buyUpgrade, forgeLevel } from '../../game/smithy';
-import { activeResearch } from '../../game/research';
 import { t, tKey } from '../../i18n';
-import { bar, h, pixelImg } from '../dom';
-import { iconUrl, itemCell, itemDetail, openModal, toast } from '../components';
+import { h, pixelImg } from '../dom';
+import { iconUrl, itemCell, itemDetail, openModal } from '../components';
 
 /**
  * Live numbers between the fight and the panels.
@@ -102,107 +95,3 @@ function showWorn(game: Game, slot: EquipSlot, redraw: () => void): void {
   });
 }
 
-/**
- * The abilities the character has learned.
- *
- * Named, described and showing their cooldown. The circles on the stage tell
- * you *when* something fires; this tells you what it was, which is the half
- * that was missing.
- */
-export function skillStrip(game: Game): HTMLElement {
-  const state = game.state;
-  const known = ACTIVE_TALENTS
-    .map((def) => ({ def, rank: state.hero.talents[def.id] ?? 0 }))
-    .filter(({ rank }) => rank > 0);
-
-  return h('div', { class: 'panel' },
-    h('div', { class: 'panel-title' },
-      h('span', {}, t('home.skills')),
-      h('span', { class: 'tiny faint' }, `${known.length}`),
-    ),
-    known.length
-      ? h('div', { class: 'skill-strip' },
-          ...known.map(({ def, rank }) =>
-            h('div', { class: 'skill-card' },
-              h('div', { class: 'orb' }, pixelImg(iconUrl(def.icon), '')),
-              h('div', { class: 'body' },
-                h('div', { class: 'nm' }, tKey(def.label)),
-                // The strike descriptions carry a {mult} placeholder; an
-                // unsubstituted one on screen is worse than no description.
-                h('div', { class: 'tiny faint' }, def.effect?.type === 'strike'
-                  ? tKey(def.description, {
-                      mult: `${(def.effect.damageMult * talentScale(def, rank) * 100).toFixed(0)}%`,
-                    })
-                  : tKey(def.description)),
-              ),
-              h('div', { class: 'side tiny num faint' },
-                `${talentCooldown(def, rank).toFixed(1)}s`),
-            )))
-      : h('p', { class: 'tiny faint center' }, t('home.noSkills')),
-  );
-}
-
-/**
- * The forge, on the home screen.
- *
- * Shows the cheapest upgrade the player can actually afford next rather than a
- * list: the list is still in town, and what belongs here is one button that is
- * always worth pressing. Under it, whatever research is running, because that
- * is the other thing quietly ticking while nobody is looking.
- */
-export function forgeStrip(game: Game, redraw: () => void): HTMLElement {
-  const state = game.state;
-
-  // The cheapest rank that is not maxed - the natural next purchase, and the
-  // one a player would have found by scrolling the town list anyway.
-  const options = FORGE_UPGRADES
-    .map((def) => ({ def, level: forgeLevel(state, def.id) }))
-    .filter(({ def, level }) => level < def.maxLevel)
-    .map((entry) => ({ ...entry, cost: upgradeCost(entry.def, entry.level) }))
-    .sort((a, b) => a.cost - b.cost);
-
-  const next = options[0];
-  const research = activeResearch(state);
-
-  return h('div', { class: 'panel forge-strip' },
-    h('div', { class: 'panel-title' },
-      h('span', {}, t('town.smithy')),
-      h('span', { class: 'tiny faint' }, t('home.forgeHint')),
-    ),
-
-    next
-      ? h('div', { class: 'item-row', style: 'background:none;border:none;box-shadow:none;padding:0' },
-          h('div', { class: 'forge-anvil' }, pixelImg(iconUrl(next.def.icon), '')),
-          h('div', { class: 'body' },
-            h('div', { class: 'name' }, tKey(next.def.label)),
-            h('div', { class: 'tiny faint' },
-              `${t('smithy.rank', { level: next.level })} · `
-              + `${tKey(STAT_META[next.def.stat].label)} +${(next.def.perLevel * 100).toFixed(1)}%`),
-          ),
-          h('div', { class: 'side' },
-            h('button', {
-              class: 'btn small primary',
-              disabled: state.gold < next.cost,
-              onclick: () => {
-                if (buyUpgrade(state, next.def.id).ok) {
-                  game.touch();
-                  redraw();
-                } else {
-                  toast(t('smithy.tooPoor'), 'var(--blood)');
-                }
-              },
-            }, `${fmt(next.cost, 0)}`),
-          ),
-        )
-      : h('p', { class: 'tiny faint center' }, t('smithy.allMaxed')),
-
-    research
-      ? h('div', { class: 'forge-research' },
-          h('div', { class: 'row' },
-            h('span', { class: 'label' }, tKey(research.node.label)),
-            h('span', { class: 'value num' }, fmtClock(research.remainingMs)),
-          ),
-          bar(research.fraction, 'xp'))
-      : null,
-  );
-}

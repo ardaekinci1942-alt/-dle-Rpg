@@ -111,6 +111,12 @@ body {
 button, .tab, .chip, .item-cell, .cooldown, .currency, .zone-card, .dungeon,
 .item-row, .chest-strip, .gear-cell, .skill-card, [role="button"] {
   touch-action: manipulation;
+  /* iOS only delivers a tap to a non-interactive element reliably when it
+     looks clickable. A `div` carrying an onclick and no `cursor: pointer` can
+     simply not receive the event in Safari - a quirk that never shows up in
+     Chromium, which is why every test here passed while a phone did not.
+     Most of the controls in this game are divs. */
+  cursor: pointer;
 }
 
 /* Panes that scroll may pan vertically and nothing else; a horizontal drag is
@@ -647,6 +653,7 @@ h3 { font-size: 15px; }
 
 /* -- item row (shop / list) ----------------------------------------------- */
 .item-row {
+  width: 100%; text-align: left; font: inherit; color: inherit;
   display: flex; align-items: center; gap: 10px;
   padding: 9px; border-radius: var(--radius);
   background: var(--panel); border: var(--ink-w) solid var(--line);
@@ -1500,6 +1507,7 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
    ========================================================================== */
 .item-list { display: flex; flex-direction: column; gap: 6px; }
 .item-row {
+  width: 100%; text-align: left; font: inherit; color: inherit;
   display: flex; align-items: center; gap: 10px;
   padding: 6px 10px 6px 6px;
   border-radius: var(--radius);
@@ -1534,6 +1542,7 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
    noticed from across the room.
    ========================================================================== */
 .chest-strip {
+  width: 100%; text-align: left; font: inherit; color: inherit;
   flex: 0 0 auto;
   display: flex; align-items: center; gap: 10px;
   padding: 5px 9px;
@@ -1615,3 +1624,18 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
 .dev-launcher { min-width: 40px; min-height: 40px; }
 .btn.small { min-height: 36px; }
 .btn.ghost.small { min-height: 36px; }
+
+/* The settings button in the top bar.
+   Opened a handful of times in a whole run, so it is deliberately out of the
+   thumb bar - where every extra entry makes the five that matter narrower -
+   and in the corner the thumb reaches last. */
+.top-settings {
+  flex: 0 0 auto;
+  min-width: 40px; min-height: 40px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  border: var(--ink-w) solid var(--line);
+  background: var(--slate-deep);
+}
+.top-settings img { width: 22px; height: 22px; }
+.top-settings:active { transform: translateY(2px); filter: brightness(0.93); }

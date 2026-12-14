@@ -158,6 +158,47 @@ async function clearModals(page, max = 40) {
   if (exitsTested < 2) fail(`only ${exitsTested} card exits could be tested - no cards played`);
   await clearModals(page);
 
+  // -- controls stay put under the finger ----------------------------------
+  // The top bar was rebuilt on every tick batch: thirty buttons destroyed and
+  // recreated per second, one currency chip wearing thirty-one identities in
+  // three seconds. Press one on a phone and the node is gone before the
+  // finger lifts, so the browser fires the click on the surviving ancestor
+  // and nothing happens. No amount of input handling fixes that - the button
+  // has to still be there.
+  await clearModals(page);
+  await tap(page, page.locator('.tab[data-tab="battle"]'));
+  await page.waitForTimeout(500);
+  const churn = await page.evaluate(() => new Promise((resolve) => {
+    let destroyed = 0;
+    const ids = new Set();
+    const obs = new MutationObserver((recs) => {
+      for (const m of recs) {
+        m.removedNodes.forEach((n) => {
+          if (n.nodeType === 1 && (n.matches?.('button, .item-cell, .tab')
+              || n.querySelector?.('button, .item-cell, .tab'))) destroyed++;
+        });
+      }
+    });
+    for (const sel of ['.topbar', '.tabbar', '.home']) {
+      const el = document.querySelector(sel);
+      if (el) obs.observe(el, { childList: true, subtree: true });
+    }
+    const iv = setInterval(() => {
+      const el = document.querySelector('.currency.gold') || document.querySelector('.topbar button');
+      if (el) { if (!el.__smokeId) el.__smokeId = Math.random(); ids.add(el.__smokeId); }
+    }, 16);
+    setTimeout(() => {
+      obs.disconnect(); clearInterval(iv);
+      resolve({ perSecond: destroyed / 3, identities: ids.size });
+    }, 3000);
+  }));
+  if (churn.perSecond > 2 || churn.identities > 2) {
+    fail(`controls are being replaced under the finger: ${churn.perSecond}/s destroyed, `
+      + `${churn.identities} identities for one button in 3s`);
+  } else {
+    pass('controls stay put while the game runs (nothing rebuilt under the finger)');
+  }
+
   // -- a press that drifts is still a press --------------------------------
   // A browser abandons a press that moves more than about ten pixels inside
   // anything scrollable: pointercancel, no click at all. A thumb reaching
@@ -253,11 +294,15 @@ async function clearModals(page, max = 40) {
   else pass('stage, abilities, stats and all nine worn pieces fit one phone screen');
 
   // -- every control on every screen ---------------------------------------
+  // Settings is not in the thumb bar - it is the gear in the top corner - so
+  // it is reached the way a player reaches it.
   for (const tab of ['battle', 'character', 'inventory', 'town', 'talents', 'settings']) {
     await clearModals(page);
-    const t = page.locator(`.tab[data-tab="${tab}"]`);
-    if (!(await t.count())) { fail(`missing tab ${tab}`); continue; }
-    if (!(await tap(page, t))) { fail(`tab ${tab} is not reachable`); continue; }
+    const t = tab === 'settings'
+      ? page.locator('.top-settings')
+      : page.locator(`.tab[data-tab="${tab}"]`);
+    if (!(await t.count())) { fail(`no way to reach ${tab}`); continue; }
+    if (!(await tap(page, t))) { fail(`${tab} is not reachable`); continue; }
     await page.waitForTimeout(400);
     const chipSel = '.screen.active .chips .chip';
     const chips = Math.min(await page.locator(chipSel).count(), 8) || 1;

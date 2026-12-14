@@ -16,6 +16,7 @@ import { type TranslationKey, t, tKey } from '../i18n';
 import { bar, h, pixelImg, replace } from './dom';
 import { iconUrl, itemRow, openModal } from './components';
 import { claimableCount } from '../game/quests';
+import { INVENTORY_CAP } from '../game/state';
 import type { StoryBeat } from '../data/story';
 import { DevPanel, mountDevPanel } from './devPanel';
 import { BattleScreen } from './screens/battle';
@@ -34,13 +35,21 @@ interface ScreenLike {
 
 type TabId = 'battle' | 'character' | 'inventory' | 'town' | 'talents' | 'settings';
 
+/**
+ * The thumb bar.
+ *
+ * Five, not six. A bottom bar is for a handful of core destinations, and
+ * settings is not one of them - it is opened a few times in a whole run, and
+ * every entry in this bar makes the other five narrower and easier to miss.
+ * It lives in the top bar instead, out of the thumb's way and still one tap
+ * from anywhere.
+ */
 const TABS: { id: TabId; label: TranslationKey; icon: string }[] = [
   { id: 'battle', label: 'nav.battle', icon: 'sword' },
   { id: 'character', label: 'nav.character', icon: 'chest' },
   { id: 'inventory', label: 'nav.inventory', icon: 'lootbox' },
   { id: 'town', label: 'nav.town', icon: 'gold' },
   { id: 'talents', label: 'nav.talents', icon: 'staff' },
-  { id: 'settings', label: 'nav.settings', icon: 'scroll' },
 ];
 
 export class App {
@@ -50,6 +59,13 @@ export class App {
   private current: TabId = 'battle';
 
   private topbar: HTMLElement;
+  /** Live nodes in the top bar, written in place rather than rebuilt. */
+  private topValues: Record<string, HTMLElement> = {};
+  private topName!: HTMLElement;
+  private topLevel!: HTMLElement;
+  private topXp!: HTMLElement;
+  private topDust!: HTMLElement;
+  private topEssence!: HTMLElement;
   private tabbar: HTMLElement;
   private dev: DevPanel;
 
@@ -85,7 +101,7 @@ export class App {
     this.dev = mountDevPanel(game);
 
     this.buildTabs();
-    this.renderTop();
+    this.buildTop();
 
     game.emitter.on('changed', () => {
       this.renderTop();
@@ -147,6 +163,9 @@ export class App {
   /** Re-applies every visible string after a language change. */
   refreshLanguage(): void {
     this.buildTabs();
+    // The bar's titles and labels are baked in at build time, so a language
+    // change is the one thing that does have to rebuild it.
+    this.buildTop();
     this.dev.refreshLanguage();
     for (const screen of Object.values(this.screens)) screen.update?.();
     this.select(this.current);
@@ -158,62 +177,107 @@ export class App {
    * The reward is the only thing in the game that waits on the player rather
    * than accruing on its own, so it needs a nudge from outside the screen.
    */
+  /**
+   * A dot on a tab with something waiting behind it.
+   *
+   * This is what lets the home screen stay empty. Anything taken off it is
+   * only hidden if nothing says it is there - a badge says it, in the one
+   * place the player is already looking, and costs no space until it has
+   * something to report.
+   */
   private renderBadges(): void {
-    const ready = claimableCount(this.game.state);
-    const tab = this.tabbar.querySelector<HTMLElement>('.tab[data-tab="town"]');
-    if (!tab) return;
-    let badge = tab.querySelector<HTMLElement>('.badge');
-    if (ready <= 0) {
-      badge?.remove();
-      return;
+    const state = this.game.state;
+    const counts: Partial<Record<TabId, number>> = {
+      town: claimableCount(state) + Object.values(state.dungeons.keys)
+        .reduce((n, k) => n + (k > 0 ? 1 : 0), 0),
+      talents: state.hero.talentPoints,
+      inventory: state.inventory.length >= INVENTORY_CAP ? 1 : 0,
+    };
+    for (const tab of this.tabbar.querySelectorAll<HTMLElement>('.tab')) {
+      const want = counts[tab.dataset.tab as TabId] ?? 0;
+      let badge = tab.querySelector<HTMLElement>('.badge');
+      if (want <= 0) { badge?.remove(); continue; }
+      if (!badge) { badge = h('span', { class: 'badge' }); tab.appendChild(badge); }
+      badge.textContent = String(want);
     }
-    if (!badge) {
-      badge = h('span', { class: 'badge' });
-      tab.appendChild(badge);
-    }
-    badge.textContent = String(ready);
   }
 
+  /**
+   * Builds the top bar once.
+   *
+   * It used to be rebuilt by `replace` on every tick batch, which destroyed
+   * and recreated thirty buttons a second - a single currency chip had
+   * thirty-one distinct identities over three seconds. Press one on a phone
+   * and the node under the finger is gone before the finger lifts, so the
+   * browser fires the click on the surviving ancestor instead of the button
+   * and nothing happens. That is what "I have to press it a hundred times"
+   * was: not the press, the button evaporating mid-press.
+   */
+  private buildTop(): void {
+    const chip = (kind: string, icon: string, title: string, go: () => void) => {
+      const value = h('span', { class: 'amount' });
+      const el = h('button', { class: `currency ${kind}`, type: 'button', title, onclick: go },
+        pixelImg(iconUrl(icon), ''), value, h('span', { class: 'plus' }, '+'));
+      this.topValues[kind] = value;
+      return el;
+    };
+    const plain = (kind: string, icon: string, title: string) => {
+      const value = h('span', { class: 'amount' });
+      const el = h('div', { class: `currency ${kind}`, title }, pixelImg(iconUrl(icon), ''), value);
+      this.topValues[kind] = value;
+      return el;
+    };
+
+    this.topName = h('div', { class: 'hero-name' });
+    this.topLevel = h('div', { class: 'hero-level' });
+    this.topXp = h('div', { class: 'hero-xp' });
+    this.topDust = plain('dust', 'mace', tKey('mat.dust'));
+    this.topEssence = plain('essence', 'shard', tKey('mat.essence'));
+
+    replace(this.topbar,
+      h('button', {
+        class: 'top-settings', type: 'button', 'aria-label': t('nav.settings'),
+        onclick: () => this.select('settings'),
+      }, pixelImg(iconUrl('scroll'), '')),
+      h('div', { class: 'hero-chip' },
+        this.topLevel,
+        h('div', { class: 'hero-meta' }, this.topName, this.topXp),
+      ),
+      h('div', { class: 'spacer' }),
+      h('div', { class: 'wallet' },
+        chip('gems', 'ring', tKey('mat.gems'), () => this.goto('dungeons')),
+        chip('eggs', 'lootbox', tKey('mat.eggs'), () => this.goto('pets')),
+        this.topDust,
+        this.topEssence,
+        chip('gold', 'gold', tKey('town.shop'), () => this.goto('shop')),
+        this.dev.launcher,
+      ),
+    );
+    this.renderTop();
+  }
+
+  /** Writes the numbers into the bar built above. Nothing is replaced. */
   private renderTop(): void {
     const state = this.game.state;
     const hero = state.hero;
     const need = xpToNext(hero.level);
+    const set = (el: HTMLElement | undefined, text: string) => {
+      if (el && el.textContent !== text) el.textContent = text;
+    };
 
-    replace(this.topbar,
-      h('div', { class: 'hero-chip' },
-        h('div', { class: 'hero-level' }, String(hero.level)),
-        h('div', { class: 'hero-meta' },
-          h('div', { class: 'hero-name' }, hero.name),
-          h('div', { class: 'hero-xp' },
-            bar(Number.isFinite(need) ? hero.xp / need : 1, 'xp')),
-        ),
-      ),
-      h('div', { class: 'spacer' }),
-      h('div', { class: 'wallet' },
-      h('button', {
-        class: 'currency gems', title: tKey('mat.gems'),
-        onclick: () => this.goto('dungeons'),
-      }, pixelImg(iconUrl('ring'), ''), fmt(state.gems, 0), h('span', { class: 'plus' }, '+')),
-      h('button', {
-        class: 'currency eggs', title: tKey('mat.eggs'),
-        onclick: () => this.goto('pets'),
-      }, pixelImg(iconUrl('lootbox'), ''), fmt(state.eggs, 0), h('span', { class: 'plus' }, '+')),
-      state.materials.dust > 0
-        ? h('div', { class: 'currency dust', title: tKey('mat.dust') },
-            pixelImg(iconUrl('mace'), ''), fmt(state.materials.dust, 0))
-        : null,
-      state.materials.essence > 0
-        ? h('div', { class: 'currency essence', title: tKey('mat.essence') },
-            pixelImg(iconUrl('shard'), ''), fmt(state.materials.essence, 0))
-        : null,
-      h('button', {
-        class: 'currency gold', title: tKey('town.shop'),
-        onclick: () => this.goto('shop'),
-      }, pixelImg(iconUrl('gold'), ''), fmt(state.gold, 0), h('span', { class: 'plus' }, '+')),
-      this.dev.launcher,
-      ),
-    );
+    set(this.topLevel, String(hero.level));
+    set(this.topName, hero.name);
+    replace(this.topXp, bar(Number.isFinite(need) ? hero.xp / need : 1, 'xp'));
+    set(this.topValues.gems, fmt(state.gems, 0));
+    set(this.topValues.eggs, fmt(state.eggs, 0));
+    set(this.topValues.gold, fmt(state.gold, 0));
+    set(this.topValues.dust, fmt(state.materials.dust, 0));
+    set(this.topValues.essence, fmt(state.materials.essence, 0));
+    // The two crafting materials only appear once the player has any.
+    this.topDust.style.display = state.materials.dust > 0 ? '' : 'none';
+    this.topEssence.style.display = state.materials.essence > 0 ? '' : 'none';
   }
+
 }
 
 // --------------------------------------------------------------------------

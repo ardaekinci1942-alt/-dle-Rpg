@@ -234,12 +234,27 @@ clear it" with the same armour curve and attack interval the live fight uses, so
 the card can promise an outcome and be telling the truth, and a daily cannot be
 re-rolled until the dice agree. A key is only spent on a clear.
 
-**The home screen holds the loop.** The stage, the worn nine, the abilities and
-the forge are one scrolling column - two columns on a wide window - because a
-player should never have to go looking for the things they touch every minute.
-The deeper screens still exist for depth; nothing that matters lives only there.
-Currency chips in the top bar are buttons that jump to where that currency
-comes from.
+**The home screen holds the loop, and nothing else.** The stage, the numbers
+it produces and the worn nine - that is the whole column. A skill strip that
+listed the same abilities as the bar above the stage, and a forge panel that
+repeated a screen one tap away, were two panels of scrolling that told the
+player nothing new: a panel that repeats what is already on screen is clutter,
+not access.
+
+**Five destinations, and a badge instead of a panel.** A bottom bar is for a
+handful of core destinations; settings is not one of them and lives in the top
+corner, out of the thumb's way. What makes it safe to take something off the
+home screen is that a badge on its tab says it is there - unspent talent
+points, a daily key, a full bag - in the one place the player is already
+looking, costing no space until it has something to report. Currency chips in
+the top bar are buttons that jump to where that currency comes from.
+
+**A tappable thing is a `<button>`.** iOS only reliably delivers a tap to a
+non-interactive element when it looks clickable, so a `div` carrying an
+`onclick` and no `cursor: pointer` can simply not receive the event in Safari
+- a quirk that never appears in Chromium, which is how every test here passed
+while a phone did not. Controls are real buttons where they can be, and
+everything interactive carries `cursor: pointer` either way.
 
 **The stage is painted once, not every frame.** The sky, the edge framing,
 the vignette and the three parallax bands do not change between frames - only

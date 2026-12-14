@@ -135,8 +135,11 @@ export class InventoryScreen {
     const score = itemScore(item);
     const delta = rival ? score - itemScore(rival) : score;
 
-    return h('div', {
+    // A real button for the same reason the item tiles are: a row in a bag is
+    // tapped more than anything else in the game.
+    return h('button', {
       class: `item-row rarity-${item.rarity}`,
+      type: 'button',
       onclick: () => this.openItem(item),
     },
       itemCell(item, { upgrade: this.isUpgrade(item) }),
