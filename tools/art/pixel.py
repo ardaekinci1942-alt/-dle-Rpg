@@ -485,58 +485,187 @@ def _crowding(c: "Canvas", x: int, y: int) -> float:
 # --------------------------------------------------------------------------
 # material texture passes
 # --------------------------------------------------------------------------
+#: One smooth noise tile, built once and sampled by every material.
+#:
+#: Hashing per pixel would be the usual way and is far too slow here: a
+#: texture pass walks a supersampled buffer for every part of every frame of
+#: every creature. A single blurred tile, read with wrapping and bilinear
+#: interpolation, costs four lookups and gives the same thing - values that
+#: drift smoothly instead of the perfectly periodic lattices these patterns
+#: used to be. `% 5` is a comb, not a material.
+_NOISE_N = 128
+_NOISE: list[list[float]] | None = None
+
+
+def _noise_tile() -> list[list[float]]:
+    global _NOISE
+    if _NOISE is not None:
+        return _NOISE
+    rng = random.Random(0xA17)
+    grid = [[rng.random() for _ in range(_NOISE_N)] for _ in range(_NOISE_N)]
+    # Three box passes, wrapping, so the tile stays seamless.
+    for _ in range(3):
+        nxt = [[0.0] * _NOISE_N for _ in range(_NOISE_N)]
+        for y in range(_NOISE_N):
+            up, dn = grid[(y - 1) % _NOISE_N], grid[(y + 1) % _NOISE_N]
+            row = grid[y]
+            for x in range(_NOISE_N):
+                xm, xp = (x - 1) % _NOISE_N, (x + 1) % _NOISE_N
+                nxt[y][x] = (row[x] * 4 + row[xm] + row[xp] + up[x] + dn[x]) / 8.0
+        grid = nxt
+    # Re-spread to the full range: blurring collapses it toward the middle.
+    lo = min(min(r) for r in grid)
+    hi = max(max(r) for r in grid)
+    span = max(1e-6, hi - lo)
+    _NOISE = [[(v - lo) / span for v in r] for r in grid]
+    return _NOISE
+
+
+def _n(u: float, v: float) -> float:
+    """Smooth noise at a point, in whatever units the caller is working in."""
+    g = _noise_tile()
+    iu, iv = int(math.floor(u)), int(math.floor(v))
+    fu, fv = u - iu, v - iv
+    # Smoothstep, so the gradient is continuous across a cell boundary.
+    fu = fu * fu * (3 - 2 * fu)
+    fv = fv * fv * (3 - 2 * fv)
+    x0, x1 = iu % _NOISE_N, (iu + 1) % _NOISE_N
+    y0, y1 = iv % _NOISE_N, (iv + 1) % _NOISE_N
+    a = g[y0][x0] + (g[y0][x1] - g[y0][x0]) * fu
+    b = g[y1][x0] + (g[y1][x1] - g[y1][x0]) * fu
+    return a + (b - a) * fv
+
+
 def texture(c: "Canvas", kind: str, mat: Ramp, seed: int = 0, density: float = 1.0) -> None:
     """Stamps a material pattern over every opaque pixel.
 
-    Texture is what separates "a brown shape" from "leather". Each pattern is
-    driven by position so it stays stable across regenerations.
+    Texture is what separates "a brown shape" from "leather", and every
+    pattern here works in *logical* units rather than device pixels. That is
+    not a detail: tying a weave to the pixel grid meant raising `ART_SCALE`
+    silently made every material four times finer, and the downsample then
+    averaged all of them into the same grey haze. A weave is two millimetres
+    of cloth whatever resolution it is drawn at.
+
+    Driven by position and a seed, so a creature's coat is the same coat every
+    time the pipeline runs.
     """
+    sc = c.s
+    off = (seed % 97) * 3.7
     rng = random.Random(seed)
+
     for y in range(c.h):
+        v = y / sc
         for x in range(c.w):
-            if c.px[x, y][3] == 0:
+            cur = c.getdev(x, y)
+            if cur[3] == 0:
                 continue
-            cur = c.px[x, y]
+            u = x / sc
 
-            if kind == "scale":
-                # offset rows of arcs
-                row = y // 3
-                ox = x + (row % 2) * 2
-                if ox % 4 == 0 and y % 3 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, -0.30), 0.8 * density)
-                elif ox % 4 == 1 and y % 3 == 1:
-                    c.px[x, y] = mix(cur, shift(cur, 0.16), 0.55 * density)
-
-            elif kind == "fur":
-                if (x * 7 + y * 3) % 11 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, -0.22), 0.7 * density)
-                elif (x * 5 + y * 9) % 13 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, 0.18), 0.5 * density)
+            if kind == "fur":
+                # Strands, not speckle. A low-frequency field bends the flow so
+                # the coat follows the body rather than combing straight down,
+                # and the hair itself is noise stretched hard along that
+                # direction - wide across, long down - which is what makes a
+                # streak read as a hair instead of a band. Sampled at four
+                # cycles per unit: at one and a half the "hairs" came out four
+                # units wide and a wolf was a smooth grey blob.
+                bend = (_n(u * 0.08 + off, v * 0.08) - 0.5) * 2.4
+                along = (u * 0.30 + v * 0.95 + bend) * 0.14
+                across = (u * 0.95 - v * 0.30) * 14.0 + off
+                strand = _n(across, along)
+                if strand > 0.60:
+                    amount = min(1.0, (strand - 0.60) / 0.26)
+                    c.setdev(x, y, mix(cur, shift(cur, -0.30), amount * 0.8 * density))
+                elif strand < 0.36:
+                    amount = min(1.0, (0.36 - strand) / 0.26)
+                    c.setdev(x, y, mix(cur, shift(cur, 0.22), amount * 0.55 * density))
 
             elif kind == "cloth":
-                if y % 4 == 0 and (x + y) % 3 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, -0.18), 0.6 * density)
+                # A weave reads as over-and-under at a size the eye can
+                # resolve, carried on a slub so it is not graph paper.
+                slub = _n(u * 0.16 + off, v * 0.16) * 0.5
+                warp = math.sin((u + slub) * 2.1)
+                weft = math.sin((v + slub) * 2.1)
+                over = warp * weft
+                if over > 0.25:
+                    c.setdev(x, y, mix(cur, shift(cur, 0.13), 0.42 * density))
+                elif over < -0.25:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.17), 0.5 * density))
+
+            elif kind == "leather":
+                # Pebbled grain: cells of hide with a darker crease between
+                # them, plus the broad creases the piece has been folded on.
+                cell = _n(u * 0.95 + off, v * 0.95)
+                crease = _n(u * 0.17, v * 0.17 + off)
+                if cell < 0.34:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.22), 0.45 * density))
+                elif cell > 0.74:
+                    c.setdev(x, y, mix(cur, shift(cur, 0.12), 0.38 * density))
+                if crease < 0.22:
+                    c.setdev(x, y, mix(c.getdev(x, y), shift(cur, -0.3), 0.3 * density))
 
             elif kind == "metal":
-                # vertical brushing plus an occasional specular streak
-                if x % 5 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, 0.20), 0.45 * density)
-                elif x % 7 == 3:
-                    c.px[x, y] = mix(cur, shift(cur, -0.16), 0.4 * density)
+                # Brushed: noise stretched hard along one axis, which is what
+                # an anisotropic highlight looks like, plus the occasional
+                # scratch that catches the key.
+                brush = _n(u * 3.1 + off, v * 0.07)
+                if brush > 0.58:
+                    c.setdev(x, y, mix(cur, shift(cur, 0.17), (brush - 0.58) * 1.6 * density))
+                elif brush < 0.34:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.13), (0.34 - brush) * 1.3 * density))
+                if _n(u * 5.7 + 40 + off, v * 0.04) > 0.93:
+                    c.setdev(x, y, mix(c.getdev(x, y), mat.spec, 0.5 * density))
+
+            elif kind == "scale":
+                # Overlapping rows: a lit upper arc and the shadow the scale
+                # above casts into the one below. The offset on alternate rows
+                # is what stops it reading as a net.
+                pitch = 3.4
+                # Rows wander, and each scale is sized a little differently -
+                # a fixed pitch and a fixed radius is a polka dot, and the
+                # drake came out looking like a golf ball.
+                drift = (_n(u * 0.11 + off, v * 0.11) - 0.5) * 1.2
+                row = math.floor((v + drift) / pitch)
+                su = u + (row % 2) * pitch * 0.5 + drift
+                fu = su / pitch - math.floor(su / pitch) - 0.5
+                fv = (v + drift) / pitch - row
+                vary = 0.46 + _n(su * 0.9, row * 1.7 + off) * 0.16
+                d = math.sqrt(fu * fu * 1.5 + (fv - 0.42) * (fv - 0.42) * 2.0)
+                if d > vary:
+                    # The edge where the scale above overlaps this one.
+                    c.setdev(x, y, mix(cur, shift(cur, -0.32), 0.5 * density))
+                elif fv < 0.26:
+                    c.setdev(x, y, mix(cur, shift(cur, 0.14), 0.4 * density))
 
             elif kind == "stone":
-                if rng.random() < 0.10 * density:
-                    c.px[x, y] = mix(cur, shift(cur, -0.26), 0.7)
-                elif rng.random() < 0.06 * density:
-                    c.px[x, y] = mix(cur, shift(cur, 0.16), 0.6)
+                # Two scales of mottling and a few pits: granite rather than
+                # static. One octave of noise is a cloud, two is a rock.
+                coarse = _n(u * 0.22 + off, v * 0.22)
+                fine = _n(u * 0.85, v * 0.85 + off)
+                blend = coarse * 0.65 + fine * 0.35
+                if blend < 0.38:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.26), 0.6 * density))
+                elif blend > 0.68:
+                    c.setdev(x, y, mix(cur, shift(cur, 0.14), 0.45 * density))
+                if rng.random() < 0.012 * density:
+                    c.setdev(x, y, mix(c.getdev(x, y), shift(cur, -0.45), 0.7))
 
             elif kind == "bone":
-                if (x * 3 + y * 5) % 17 == 0:
-                    c.px[x, y] = mix(cur, shift(cur, -0.24), 0.55 * density)
+                # Lengthwise striations and the odd pit, which is what reads as
+                # bone rather than as pale stone.
+                grain = _n(u * 0.22 + off, v * 1.9)
+                if grain > 0.70:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.20), 0.45 * density))
+                if _n(u * 1.4 + 70, v * 1.4 + off) > 0.90:
+                    c.setdev(x, y, mix(c.getdev(x, y), shift(cur, -0.34), 0.5 * density))
 
             elif kind == "energy":
-                if (x * 3 - y * 2 + int(bayer(x, y) * 6)) % 5 == 0:
-                    c.px[x, y] = mix(cur, mat.spec, 0.45 * density)
+                # Bands that flow rather than a dither screen.
+                band = _n(u * 0.5 + off, v * 0.22 - u * 0.18)
+                if band > 0.60:
+                    c.setdev(x, y, mix(cur, mat.spec, (band - 0.60) * 2.0 * density))
+                elif band < 0.30:
+                    c.setdev(x, y, mix(cur, shift(cur, -0.22), 0.4 * density))
 
 
 def contact_shadow(c: "Canvas", cx: float, cy: float, rx: float, ry: float) -> None:
