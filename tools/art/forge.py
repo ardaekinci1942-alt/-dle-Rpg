@@ -448,8 +448,12 @@ def _cowl(c, s, cm, head_cy: float, k: float, drop: float) -> None:
     s.slab([(MID_X - 12 * k, head_cy), (MID_X + 12 * k, head_cy),
             (MID_X + 15 * k, head_cy + drop * k), (MID_X - 15 * k, head_cy + (drop - 1) * k)],
            cm, normal=(-0.2, 0.1, 0.97))
-    inside = hex_to_rgba("#0c0818")
-    rim = shift(cm.base, 0.22)
+    # Not pure black. A hole that dark is read as a gap in the sprite rather
+    # than as a face in shadow; a very dark version of the garment's own
+    # colour keeps it part of the figure, and a lit rim says the cowl has a
+    # thickness the face is set back behind.
+    inside = mix(shift(cm.base, -0.78), hex_to_rgba("#0c0818"), 0.55)
+    rim = shift(cm.base, 0.26)
     for yy in range(int(head_cy - 6 * k), int(head_cy + 9 * k)):
         for xx in range(int(MID_X - 2), int(MID_X + 13 * k)):
             if not c.get(xx, yy)[3]:
@@ -721,20 +725,32 @@ def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold",
 def _biped_base(f: Forge, spec: Spec, skin: Ramp, k: float,
                 shoulder_y: float, waist_y: float, hip_y: float, foot_y: float,
                 pose: Pose = REST) -> None:
-    """Legs and the far arm - shared by every two-legged archetype."""
+    """Legs and the far arm - shared by every two-legged archetype.
+
+    Both have joints. A limb drawn as one capsule from shoulder to hand, or
+    hip to floor, is a stick: it has no elbow and no knee, so it cannot carry
+    a pose and reads as a doll's peg however well it is lit.
+    """
+    back = Ramp(shift(skin.base, -0.24))
     shoulder = (MID_X - 6 * k, shoulder_y + 2)
     hand = swing(shoulder, (MID_X - 11 * k, waist_y), pose.back_arm)
+    elbow = swing(shoulder, (MID_X - 10 * k, (shoulder_y + waist_y) * 0.5), pose.back_arm)
     c, s = f.part()
-    back = Ramp(shift(skin.base, -0.24))
-    s.capsule(shoulder[0], shoulder[1], hand[0], hand[1], 9 * k, 7 * k, back)
+    s.capsule(shoulder[0], shoulder[1], elbow[0], elbow[1], 9.5 * k, 8 * k, back)
+    s.sphere(elbow[0], elbow[1], 4 * k, 4 * k, back)
+    s.capsule(elbow[0], elbow[1], hand[0], hand[1], 8 * k, 6.5 * k, back)
     f.add(c)
 
     c, s = f.part()
+    boot = Ramp(shift(skin.base, -0.2))
     for off, angle in ((-6, pose.back_leg), (5, pose.front_leg)):
         hip = (MID_X + off * k * 0.6, hip_y)
         foot = swing(hip, (MID_X + off * k, foot_y - 3), angle)
-        s.capsule(hip[0], hip[1], foot[0], foot[1], 12 * k, 9 * k, skin)
-        s.sphere(foot[0] + 1, foot[1] + 2, 6 * k, 3.6 * k, Ramp(shift(skin.base, -0.2)))
+        knee = swing(hip, (MID_X + off * k * 0.85, (hip_y + foot_y) * 0.52), angle)
+        s.capsule(hip[0], hip[1], knee[0], knee[1], 12.5 * k, 10 * k, skin)
+        s.sphere(knee[0], knee[1], 5 * k, 5 * k, skin)
+        s.capsule(knee[0], knee[1], foot[0], foot[1], 9.5 * k, 8 * k, skin)
+        s.sphere(foot[0] + 1, foot[1] + 2, 6 * k, 3.6 * k, boot)
     f.add(c)
 
 
@@ -760,11 +776,25 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     # robe or trousers
     c, s = f.part()
     if spec.hood:
-        s.slab([(MID_X - 12 * k, shoulder_y + 2), (MID_X + 12 * k, shoulder_y + 2),
+        # A robed figure, not a tent. The old silhouette was one trapezoid
+        # from the crown to the floor with a hole punched where the face goes:
+        # no shoulders, no waist, nothing to say there is a body inside it.
+        # Shoulders carry the garment, it draws in at the waist, and it flares
+        # from the hips - which is what cloth hanging off a person does.
+        s.capsule(MID_X - 13 * k, shoulder_y + 3, MID_X + 13 * k, shoulder_y + 3,
+                  15 * k, 13 * k, cloth)                                   # shoulders
+        s.slab([(MID_X - 12 * k, shoulder_y + 4), (MID_X + 12 * k, shoulder_y + 4),
+                (MID_X + 9 * k, waist_y), (MID_X - 9 * k, waist_y)],
+               cloth, normal=(-0.3, -0.25, 0.92))                          # chest to waist
+        s.slab([(MID_X - 9 * k, waist_y), (MID_X + 9 * k, waist_y),
                 (MID_X + 17 * k, foot_y + 1), (MID_X - 17 * k, foot_y + 1)],
-               cloth, normal=(-0.25, -0.2, 0.94))
-        _cloth_folds(c, int(MID_X - 15 * k), int(shoulder_y + 4),
-                     int(30 * k), int(foot_y - shoulder_y), cloth, 4)
+               cloth, normal=(-0.2, -0.15, 0.97))                          # the skirt
+        _cloth_folds(c, int(MID_X - 15 * k), int(waist_y - 2),
+                     int(30 * k), int(foot_y - waist_y + 2), cloth, 5)
+        # A sash at the waist: the one horizontal in a column of verticals,
+        # and what makes the draw-in read as a waist rather than a crease.
+        s.capsule(MID_X - 9 * k, waist_y - 1, MID_X + 9 * k, waist_y - 1,
+                  6 * k, 5 * k, Ramp(shift(cloth.base, -0.26)))
     else:
         s.capsule(MID_X, shoulder_y, MID_X - 1, hip_y, 23 * k, 16 * k, cloth)
     f.add(c)
@@ -803,9 +833,11 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
         _cowl(c, s, cloth, head_cy, k, 15)
         f.add(c)
         c, _ = f.part()
-        # The only feature in the dark, so they have to carry the face.
+        # The only feature in the dark, so they have to carry the face: bright,
+        # and with a halo so they read as lit rather than painted on.
         _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
-              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.35), spec.eyes)
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.45), spec.eyes)
+        c.glow(hex_to_rgba(spec.eye), radius=2, strength=0.5)
         f.add(c, seam=False)
     else:
         c, s = f.part()
@@ -840,6 +872,30 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     return f.finish(glow=mat(spec.aura).base if spec.aura else None, shadow=k, pose=pose)
 
 
+def _quad_leg(s, hip: tuple[float, float], foot_y: float, knee_dx: float,
+              k: float, up_w: float, lo_w: float, m: Ramp, angle: float,
+              paw: Ramp) -> tuple[float, float]:
+    """One leg of a four-legged animal: upper, lower and a paw.
+
+    A leg drawn as a single capsule from hip to floor is a stick, and four
+    sticks under a barrel is a table. What reads as an animal is the joint -
+    and which way it bends: a foreleg breaks forward at the knee, a hind leg
+    backward at the hock, and that opposition is most of what says "dog"
+    rather than "toy".
+    """
+    knee = swing(hip, (hip[0] + knee_dx, hip[1] + (foot_y - hip[1]) * 0.52), angle)
+    foot = swing(hip, (hip[0] + knee_dx * 0.3, foot_y), angle)
+    s.capsule(hip[0], hip[1], knee[0], knee[1], up_w, up_w * 0.82, m)
+    # A sphere at the joint. Two capsules meeting at an angle leave a notch on
+    # the outside of the bend, and a notch reads as a broken leg. Note the
+    # units: `capsule` takes the *width* across a limb, `sphere` takes radii -
+    # passing one to the other is what turned these legs into balloons.
+    s.sphere(knee[0], knee[1], lo_w * 0.5, lo_w * 0.5, m)
+    s.capsule(knee[0], knee[1], foot[0], foot[1], lo_w, lo_w * 0.84, m)
+    s.sphere(foot[0] + 1.2 * k, foot[1] - 0.6 * k, lo_w * 0.52, lo_w * 0.34, paw)
+    return foot
+
+
 def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     f = Forge()
     k = spec.scale
@@ -869,16 +925,30 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     QUAD = 0.42
     c, s = f.part()
     dark = Ramp(shift(fur.base, -0.26))
-    for off, angle in ((-11, pose.front_leg * QUAD), (7, pose.back_leg * QUAD)):
-        hip = (MID_X + off * k, body_y + 5 * k)
-        foot = swing(hip, (MID_X + off * k - 1, foot_y - 2), angle)
-        s.capsule(hip[0], hip[1], foot[0], foot[1], 9 * k, 7 * k, dark)
+    darker = Ramp(shift(fur.base, -0.38))
+    # The far pair sits in the body's own shadow, which is what puts it behind
+    # rather than beside.
+    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.2),
+                             (7, pose.back_leg * QUAD, 1.8)):
+        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y - 2, bend * k,
+                  k, 8.5 * k, 6.0 * k, dark, angle, darker)
     f.add(c)
 
     # body
+    # Three masses, not one barrel: a deep chest at the shoulder, a ribcage
+    # that tapers back to a narrow waist, and a haunch that is the widest
+    # thing on the animal. A single ellipse the length of the body is a
+    # sausage, and no amount of shading rescues it.
     c, s = f.part()
-    s.sphere(MID_X - 2 * k, body_y, 20 * k, 12.5 * k, fur)
-    s.sphere(MID_X - 12 * k, body_y - 1, 12 * k, 11 * k, fur)     # haunch
+    s.sphere(MID_X - 12 * k, body_y - 1 * k, 13.5 * k, 12 * k, fur)       # haunch
+    s.sphere(MID_X - 1 * k, body_y + 1 * k, 15 * k, 10 * k, fur)          # ribs
+    s.sphere(MID_X + 9 * k, body_y - 1 * k, 12 * k, 11.5 * k, fur)        # chest
+    # The belly catches no light, and that line is what separates the near
+    # legs from the body they hang off.
+    s.capsule(MID_X - 12 * k, body_y + 9 * k, MID_X + 9 * k, body_y + 8 * k,
+              7 * k, 3.4 * k, Ramp(shift(fur.base, -0.30)))
+    # Shoulder blade, where the foreleg meets the chest.
+    s.sphere(MID_X + 8 * k, body_y + 2 * k, 6 * k, 7 * k, Ramp(shift(fur.base, 0.07)))
     if spec.tex:
         texture(c, spec.tex, fur, seed=hash(spec.key) & 255, density=0.8)
     f.add(c)
@@ -891,21 +961,28 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
 
     # near legs
     c, s = f.part()
-    for off, angle in ((-9, pose.back_leg * QUAD), (10, pose.front_leg * QUAD)):
-        hip = (MID_X + off * k, body_y + 5 * k)
-        foot = swing(hip, (MID_X + off * k + 1, foot_y), angle)
-        s.capsule(hip[0], hip[1], foot[0], foot[1], 10 * k, 8 * k, fur)
-        s.sphere(foot[0] + 1, foot[1] - 1, 5.5 * k, 3.4 * k, dark)
+    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.0),
+                             (10, pose.front_leg * QUAD, -2.4)):
+        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y, bend * k,
+                  k, 10.0 * k, 7.0 * k, fur, angle, dark)
     f.add(c)
 
     # neck + head
     c, s = f.part()
     hx, hy = MID_X + 19 * k + pose.head * 0.8, body_y - 9 * k + pose.head
-    s.capsule(MID_X + 12 * k, body_y - 3 * k, hx - 2 * k, hy + 2 * k, 15 * k, 12 * k, fur)
-    s.sphere(hx, hy, 10.5 * k, 9 * k, fur)
-    s.sphere(hx + 7 * k, hy + 3 * k, 6 * k, 4.6 * k, Ramp(shift(fur.base, 0.06)))   # muzzle
-    for side, off in ((-1, -4), (1, 2)):
-        s.cone(hx + off * k, hy - 6 * k, 6 * k, 9 * k, fur)                          # ears
+    # A neck tapers: thick where it leaves the shoulders, narrow at the skull.
+    s.capsule(MID_X + 10 * k, body_y - 2 * k, hx - 3 * k, hy + 3 * k, 14 * k, 9 * k, fur)
+    s.sphere(hx - 1 * k, hy, 10 * k, 9 * k, fur)                       # skull
+    s.sphere(hx - 2 * k, hy - 4 * k, 8.5 * k, 5 * k,
+             Ramp(shift(fur.base, 0.09)))                              # brow
+    s.capsule(hx + 4 * k, hy + 2 * k, hx + 9 * k, hy + 3 * k, 6 * k, 5 * k,
+              Ramp(shift(fur.base, 0.06)))                             # muzzle
+    s.sphere(hx + 10 * k, hy + 3 * k, 2.6 * k, 2.2 * k,
+             Ramp(shift(fur.base, -0.42)))                             # nose
+    s.capsule(hx + 4 * k, hy + 5.6 * k, hx + 8 * k, hy + 6 * k, 4 * k, 2.6 * k,
+              Ramp(shift(fur.base, -0.22)))                            # jaw
+    for off in (-4, 2):
+        s.cone(hx + off * k, hy - 6 * k, 6 * k, 9 * k, fur)            # ears
     f.add(c)
 
     if spec.horns:
@@ -1078,12 +1155,23 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     f.add(c)
 
     if cloth:
+        # Shoulders, a waist and a flare - the same garment the living wear.
+        # One trapezoid from crown to floor is a tent, and the lich spent a
+        # build looking like one.
         c, s = f.part()
-        s.slab([(MID_X - 12 * k, shoulder_y + 3), (MID_X + 12 * k, shoulder_y + 3),
+        waist = shoulder_y + (foot_y - shoulder_y) * 0.42
+        s.capsule(MID_X - 13 * k, shoulder_y + 4, MID_X + 13 * k, shoulder_y + 4,
+                  15 * k, 13 * k, cloth)
+        s.slab([(MID_X - 12 * k, shoulder_y + 5), (MID_X + 12 * k, shoulder_y + 5),
+                (MID_X + 9 * k, waist), (MID_X - 9 * k, waist)],
+               cloth, normal=(-0.3, -0.25, 0.92))
+        s.slab([(MID_X - 9 * k, waist), (MID_X + 9 * k, waist),
                 (MID_X + 17 * k, foot_y + 2), (MID_X - 17 * k, foot_y + 2)],
-               cloth, normal=(-0.25, -0.2, 0.94))
-        _cloth_folds(c, int(MID_X - 15 * k), shoulder_y + 5, int(30 * k), int(foot_y - shoulder_y),
-                     cloth, 4)
+               cloth, normal=(-0.2, -0.15, 0.97))
+        _cloth_folds(c, int(MID_X - 15 * k), int(waist - 2), int(30 * k),
+                     int(foot_y - waist + 2), cloth, 5)
+        s.capsule(MID_X - 9 * k, waist - 1, MID_X + 9 * k, waist - 1,
+                  6 * k, 5 * k, Ramp(shift(cloth.base, -0.26)))
         f.add(c)
 
     # ribcage: a spine with paired ribs, not a solid barrel
@@ -1131,9 +1219,11 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
         _cowl(c, s, cm, head_cy, k, 14)
         f.add(c)
         c, _ = f.part()
-        # The only feature in the dark, so they have to carry the face.
+        # The only feature in the dark, so they have to carry the face: bright,
+        # and with a halo so they read as lit rather than painted on.
         _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
-              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.35), spec.eyes)
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.45), spec.eyes)
+        c.glow(hex_to_rgba(spec.eye), radius=2, strength=0.5)
         f.add(c, seam=False)
 
     if spec.crown:
@@ -1202,29 +1292,48 @@ def paint_construct(spec: Spec, pose: Pose = REST) -> Canvas:
     dark = Ramp(shift(metal.base, -0.2))
     # A construct has no joints to speak of; its arms and legs slide on rails,
     # which is exactly the read a golem should have.
+    # Segmented, with a visible joint between each piece. A golem's limbs do
+    # not bend like an arm, but a single tube from shoulder to fist is a
+    # chair leg - what says "machine" is the seam between two parts.
+    joint = Ramp(shift(metal.base, -0.34))
     for side, arm in ((-1, pose.back_arm), (1, pose.front_arm)):
         lift = arm * 9 * k
-        s.capsule(MID_X + side * 17 * k, cy - 4 * k - lift,
-                  MID_X + side * 20 * k, cy + 14 * k - lift, 11 * k, 9 * k, dark)
-        s.sphere(MID_X + side * 20 * k, cy + 16 * k - lift, 6 * k, 6 * k, dark)
+        sx, sy = MID_X + side * 17 * k, cy - 4 * k - lift
+        ex, ey = MID_X + side * 19 * k, cy + 6 * k - lift
+        s.capsule(sx, sy, ex, ey, 11 * k, 9.5 * k, dark)
+        s.sphere(ex, ey, 5 * k, 5 * k, joint)
+        s.capsule(ex, ey, MID_X + side * 20 * k, cy + 15 * k - lift, 9 * k, 8 * k, dark)
+        s.sphere(MID_X + side * 20 * k, cy + 17 * k - lift, 6 * k, 6 * k, joint)
     for off, angle in ((-9, pose.back_leg), (8, pose.front_leg)):
         step = angle * 5 * k
-        s.capsule(MID_X + off * k, BASE_Y - 22 * k, MID_X + off * k + step, BASE_Y - 4,
-                  13 * k, 11 * k, dark)
-        s.slab([(MID_X + off * k + step - 8 * k, BASE_Y - 5),
-                (MID_X + off * k + step + 8 * k, BASE_Y - 5),
-                (MID_X + off * k + step + 8 * k, BASE_Y - 1),
-                (MID_X + off * k + step - 8 * k, BASE_Y - 1)],
-               dark, normal=(0, -0.3, 0.95))
+        hx = MID_X + off * k
+        kx, ky = hx + step * 0.5, BASE_Y - 13 * k
+        s.capsule(hx, BASE_Y - 22 * k, kx, ky, 13 * k, 11 * k, dark)
+        s.sphere(kx, ky, 5.5 * k, 5.5 * k, joint)
+        s.capsule(kx, ky, hx + step, BASE_Y - 5, 11 * k, 9 * k, dark)
+        s.slab([(hx + step - 8 * k, BASE_Y - 5), (hx + step + 8 * k, BASE_Y - 5),
+                (hx + step + 8 * k, BASE_Y - 1), (hx + step - 8 * k, BASE_Y - 1)],
+               joint, normal=(0, -0.3, 0.95))
     f.add(c)
 
     c, s = f.part()
-    s.slab([(MID_X - 15 * k, cy - 12 * k), (MID_X + 15 * k, cy - 12 * k),
-            (MID_X + 13 * k, cy + 18 * k), (MID_X - 13 * k, cy + 18 * k)],
-           metal, normal=(-0.3, -0.3, 0.9))
-    s.slab([(MID_X - 15 * k, cy - 12 * k), (MID_X - 8 * k, cy - 19 * k),
-            (MID_X + 8 * k, cy - 19 * k), (MID_X + 15 * k, cy - 12 * k)],
-           Ramp(shift(metal.base, 0.1)), normal=(0, -0.75, 0.66))
+    # A built thing still has a shape. The torso was one flat quad with a
+    # bevel on top, which is a box however well it is lit - and a box with a
+    # box head on it is a cardboard robot. It is a chest now: wide and deep
+    # across the shoulders, drawn in at the waist, with a raised breastplate
+    # catching the key and the shoulder blocks the arms actually hang from.
+    s.sphere(MID_X, cy - 4 * k, 16 * k, 13 * k, metal)                    # chest mass
+    s.slab([(MID_X - 15 * k, cy - 10 * k), (MID_X + 15 * k, cy - 10 * k),
+            (MID_X + 11 * k, cy + 18 * k), (MID_X - 11 * k, cy + 18 * k)],
+           metal, normal=(-0.3, -0.25, 0.92))
+    s.sphere(MID_X, cy + 15 * k, 12 * k, 8 * k, metal)                    # hips
+    # The plate, proud of the chest and lit from a different angle.
+    s.slab([(MID_X - 9 * k, cy - 11 * k), (MID_X + 9 * k, cy - 11 * k),
+            (MID_X + 7 * k, cy + 7 * k), (MID_X - 7 * k, cy + 7 * k)],
+           Ramp(shift(metal.base, 0.09)), normal=(-0.18, -0.5, 0.85))
+    for side in (-1, 1):
+        s.sphere(MID_X + side * 15 * k, cy - 7 * k, 8 * k, 7 * k,
+                 Ramp(shift(metal.base, 0.05)))                           # shoulders
     texture(c, "stone" if spec.metal == "stone" else "metal", metal, seed=7, density=0.7)
     f.add(c)
 
@@ -1323,10 +1432,12 @@ def paint_dragon(spec: Spec, pose: Pose = REST) -> Canvas:
 
     c, s = f.part()
     QUAD = 0.40
-    for off, angle in ((-11, pose.front_leg * QUAD), (8, pose.back_leg * QUAD)):
-        hip = (MID_X + off * k, body_y + 8 * k)
-        foot = swing(hip, (MID_X + off * k - 1, BASE_Y - 3), angle)
-        s.capsule(hip[0], hip[1], foot[0], foot[1], 11 * k, 8 * k, dark)
+    # Jointed, like the four-legged animals: a drake standing on four straight
+    # tubes is a toy horse, whatever is painted on it.
+    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.4),
+                             (8, pose.back_leg * QUAD, 2.0)):
+        _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 3, bend * k,
+                  k, 11 * k, 7.5 * k, dark, angle, Ramp(shift(dark.base, -0.14)))
     f.add(c)
 
     c, s = f.part()
@@ -1335,10 +1446,10 @@ def paint_dragon(spec: Spec, pose: Pose = REST) -> Canvas:
     f.add(c)
 
     c, s = f.part()
-    for off, angle in ((-9, pose.back_leg * QUAD), (11, pose.front_leg * QUAD)):
-        hip = (MID_X + off * k, body_y + 8 * k)
-        foot = swing(hip, (MID_X + off * k + 2, BASE_Y - 2), angle)
-        s.capsule(hip[0], hip[1], foot[0], foot[1], 12 * k, 9 * k, hide)
+    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.2),
+                             (11, pose.front_leg * QUAD, -2.6)):
+        foot = _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 2, bend * k,
+                         k, 12 * k, 8.5 * k, hide, angle, Ramp(shift(hide.base, -0.2)))
         for cl in range(3):
             s.capsule(foot[0], foot[1] - 2, foot[0] + 2 + cl * 3, foot[1] + 1,
                       3.2 * k, 1.4 * k, mat("bone"))

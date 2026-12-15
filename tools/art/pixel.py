@@ -696,6 +696,11 @@ def contact_shadow(c: "Canvas", cx: float, cy: float, rx: float, ry: float) -> N
 
 LIGHT = (-0.48, -0.62, 0.62)   # key light: upper-left, slightly toward viewer
 
+#: How far a contact shadow reaches from the edge of the nearer form, and how
+#: dark it gets at the contact itself.
+SEAM_RINGS = 3
+SEAM_STRENGTH = 0.55
+
 #: Fraction of a band step over which two tones are allowed to interleave.
 #: Narrow on purpose - the dither is a seam, not a texture.
 TRANSITION_LO = 0.34
@@ -989,20 +994,29 @@ def stamp(dst: "Canvas", src: "Canvas", edge: RGBA | None = None) -> None:
     covers a farther one is what keeps the parts readable.
     """
     if edge is not None:
-        border: list[tuple[int, int]] = []
+        # Rings of increasing distance from the nearer form's edge, so the
+        # contact darkens and then falls away.
+        rings: list[list[tuple[int, int]]] = [[] for _ in range(SEAM_RINGS)]
+        step = max(1, dst.s // 2)
         for y in range(dst.h):
             for x in range(dst.w):
-                if src.px[x, y][3]:
+                if src.px[x, y][3] or dst.px[x, y][3] == 0:
                     continue
-                if dst.px[x, y][3] == 0:
-                    continue
-                if any(src.getdev(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                    border.append((x, y))
-        for x, y in border:
-            # Nearly solid: in a flat cartoon style the line where one form
-            # covers another is drawn line-art, the same weight as the outline
-            # around the outside, not a soft contact shadow.
-            dst.px[x, y] = mix(dst.px[x, y], edge, 0.92)
+                for r in range(SEAM_RINGS):
+                    d = (r + 1) * step
+                    if any(src.getdev(x + dx, y + dy)[3] for dx, dy in
+                           ((d, 0), (-d, 0), (0, d), (0, -d))):
+                        rings[r].append((x, y))
+                        break
+        for r, ring in enumerate(rings):
+            # Darkened toward the seam colour, not replaced by it. A flat line
+            # the weight of the outer ink is what a cartoon does; where the art
+            # is lit, two forms meeting is an occlusion - dark against the
+            # surface's own colour, strongest at the contact and gone a few
+            # pixels later. Drawn as a line it reads as cut paper.
+            k = SEAM_STRENGTH * (1.0 - r / SEAM_RINGS) ** 1.6
+            for x, y in ring:
+                dst.px[x, y] = mix(dst.px[x, y], edge, k)
 
     dst.img.alpha_composite(src.img)
     dst.px = dst.img.load()
