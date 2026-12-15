@@ -409,7 +409,7 @@ def paint_weapon(c: Canvas, s: Shaded, kind: str, hx: float, hy: float,
 @dataclass
 class HeroTier:
     key: str
-    cloth: str
+    cloth: str           # the tunic or robe
     metal: str
     accent: str
     cape: float
@@ -417,14 +417,23 @@ class HeroTier:
     helm: str            # "" | "circlet" | "helm" | "great"
     glow: str = ""
     pauldron: float = 0.0
+    trouser: str = "trouser"
+    boot: str = "boot"
 
 
+#: Each tier dresses in four separated values - tunic, trousers, boots and one
+#: bright metal - rather than in one material repeated. The hero is on screen
+#: every second of the game at about ninety pixels tall, which is small enough
+#: that hue barely registers: what the eye has to work with is the step from
+#: one value to the next, and there was none.
 HERO_TIERS: list[HeroTier] = [
-    HeroTier("novice", "leather", "iron", "bronze", 0.0, False, "", pauldron=0.0),
-    HeroTier("adventurer", "cloth", "steel", "bronze", 0.5, False, "circlet", pauldron=0.6),
-    HeroTier("knight", "obsidian", "steel", "gold", 0.9, True, "helm", pauldron=1.0),
+    HeroTier("novice", "tunic", "iron", "bronze", 0.0, False, "", pauldron=0.0),
+    HeroTier("adventurer", "cloth", "steel", "bronze", 0.5, False, "circlet",
+             pauldron=0.6, trouser="leather"),
+    HeroTier("knight", "obsidian", "steel", "gold", 0.9, True, "helm",
+             pauldron=1.0, trouser="shadow"),
     HeroTier("champion", "obsidian", "gold", "arcane", 1.0, True, "great",
-             glow="arcane", pauldron=1.25),
+             glow="arcane", pauldron=1.25, trouser="shadow"),
 ]
 
 
@@ -482,7 +491,9 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     metal = mat(tier.metal)
     accent = mat(tier.accent)
     leather = mat("leather")
-    hair = ramp("#43280f")
+    trouser = mat(tier.trouser)
+    boot = mat(tier.boot)
+    hair = ramp("#2e1c0c")
 
     head_cy = 25
     neck_y = 35
@@ -509,9 +520,14 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     back_elbow = swing(back_shoulder, (MID_X - 11.0, waist_y - 1.0), pose.back_arm)
     back_hand = swing(back_shoulder, (MID_X - 12.0, waist_y + 8.0), pose.back_arm)
     c, s = f.part()
-    back = Ramp(shift(skin.base, -0.24))
+    # Darkened, because it is behind the body - but only by enough to sit
+    # back. At -0.24 against a torso of the same family it disappeared into
+    # the silhouette and the hero looked one-armed.
+    back = Ramp(shift(skin.base, -0.15))
     s.capsule(back_shoulder[0], back_shoulder[1], back_elbow[0], back_elbow[1], 9, 7, back)
+    s.sphere(back_elbow[0], back_elbow[1], 3.8, 3.8, back)
     s.capsule(back_elbow[0], back_elbow[1], back_hand[0], back_hand[1], 7, 6, back)
+    s.sphere(back_hand[0], back_hand[1] + 1, 4.0, 4.0, Ramp(shift(boot.base, 0.05)))
     f.add(c)
 
     # -- legs --------------------------------------------------------------
@@ -528,8 +544,9 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     c, s = f.part()
     for off, angle in legs:
         hip, knee, foot = leg_points(off, angle)
-        s.capsule(hip[0], hip[1], knee[0], knee[1], 12, 10, cloth)
-        s.capsule(knee[0], knee[1], foot[0], foot[1], 10, 8, cloth)
+        s.capsule(hip[0], hip[1], knee[0], knee[1], 12, 10, trouser)
+        s.sphere(knee[0], knee[1], 5.0, 5.0, trouser)
+        s.capsule(knee[0], knee[1], foot[0], foot[1], 10, 8, trouser)
     f.add(c)
 
     c, s = f.part()
@@ -539,7 +556,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
             # greaves cover the shin only, so the cloth above still reads
             s.capsule(knee[0], knee[1] - 1, foot[0], foot[1], 11, 9, metal)
             s.capsule(hip[0], hip[1] + 3, hip[0], hip[1] + 8, 12, 11, metal)
-        s.capsule(foot[0] - 1, foot[1], foot[0] + 3, foot[1] + 3, 10, 9, leather)
+        s.capsule(foot[0] - 1, foot[1] - 4, foot[0] + 3, foot[1] + 3, 10.5, 9, boot)
         # A cuff where the boot meets the leg. Without it a leg is one
         # tapering slab from hip to floor and the eye has nothing to read the
         # joint against. A matching band at the knee was tried and removed: at
@@ -547,7 +564,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
         # not a joint.
         s.slab([(foot[0] - 4, foot[1] + 2), (foot[0] + 6, foot[1] + 2),
                 (foot[0] + 6, foot[1] + 6), (foot[0] - 4, foot[1] + 6)],
-               Ramp(shift(leather.base, -0.34)), normal=(0, -0.3, 0.95), edge_light=False)
+               Ramp(shift(boot.base, -0.30)), normal=(0, -0.3, 0.95), edge_light=False)
     f.add(c)
 
     # -- torso -------------------------------------------------------------
@@ -572,15 +589,18 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
             s.capsule(MID_X - 7, yy, MID_X + 7, yy, 5, 5, Ramp(shift(metal.base, -0.12)))
         f.add(c)
     else:
+        # Baldric and belt. Both were seven units across a torso twenty-three
+        # wide, so the strap covered a third of the chest and the tunic under
+        # it never showed: the whole figure read as the strap's colour.
         c, s = f.part()
-        s.capsule(MID_X - 10, shoulder_y, MID_X + 8, waist_y + 1, 7, 7, leather)
-        s.capsule(MID_X - 11, waist_y + 2, MID_X + 11, waist_y + 2, 7, 7, leather)
+        s.capsule(MID_X - 10, shoulder_y, MID_X + 8, waist_y + 1, 3.6, 3.6, leather)
+        s.capsule(MID_X - 11, waist_y + 2, MID_X + 11, waist_y + 2, 5, 5, leather)
         f.add(c)
 
     # belt buckle - small, and the only bright note on the torso
     c, s = f.part()
-    s.slab([(MID_X - 3, waist_y), (MID_X + 3, waist_y),
-            (MID_X + 3, waist_y + 5), (MID_X - 3, waist_y + 5)],
+    s.slab([(MID_X - 2.2, waist_y + 0.5), (MID_X + 2.2, waist_y + 0.5),
+            (MID_X + 2.2, waist_y + 4), (MID_X - 2.2, waist_y + 4)],
            accent, normal=(-0.2, -0.3, 0.93))
     f.add(c)
 
@@ -589,7 +609,14 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
     hand = hero_hand(pose)
     c, s = f.part()
     s.capsule(HERO_SHOULDER[0], HERO_SHOULDER[1] + 2, elbow[0], elbow[1], 11, 8, skin)
-    s.capsule(elbow[0], elbow[1], hand[0] - 1, hand[1], 8, 7, skin)
+    s.sphere(elbow[0], elbow[1], 4.2, 4.2, skin)
+    s.capsule(elbow[0], elbow[1], hand[0] - 1, hand[1], 8, 6.5, skin)
+    # A sleeve over the upper arm. Bare from shoulder to hilt, the arm was one
+    # tan club the same value as the face, and the eye read the hand as part
+    # of the head's mass rather than as the thing holding the weapon.
+    sx, sy = HERO_SHOULDER
+    s.capsule(sx - 1, sy + 1, sx + (elbow[0] - sx) * 0.52, sy + (elbow[1] - sy) * 0.52 + 1,
+              12.5, 10, cloth)
     f.add(c)
 
     # Gauntlet / glove: the weapon needs something to sit in. Sized to the
@@ -630,22 +657,45 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
 
     if tier.helm in ("", "circlet"):
         c, s = f.part()
-        # hair swept back and up, clear of the eye line
-        s.sphere(MID_X - 1, head_cy - 5, 9.8, 6.4, hair)
-        s.capsule(MID_X - 8, head_cy - 5, MID_X - 9, head_cy + 9, 9, 7, hair)
+        # Swept back and up, clear of the eye line. One dome over the skull
+        # read as a bowl helmet; what says hair is a parting, a fringe that
+        # breaks over the brow and a few locks with ends to them.
+        s.sphere(MID_X - 1, head_cy - 5.5, 9.9, 6.6, hair)
+        s.capsule(MID_X - 8, head_cy - 5, MID_X - 9.5, head_cy + 8, 9, 6, hair)
+        for i, (ex, drop, lean) in enumerate(((2.5, 4.2, 1.6), (6.5, 3.2, 2.2),
+                                              (-4.0, 5.0, -1.2))):
+            s.capsule(MID_X + ex, head_cy - 9.5, MID_X + ex + lean, head_cy - 9.5 + drop,
+                      4.6 - i * 0.5, 1.6, hair)
+        s.capsule(MID_X - 9, head_cy + 2, MID_X - 10.5, head_cy + 9, 5.5, 2.2, hair)
         f.add(c)
 
-    # face - drawn last over the head, with the smallest marks that read
+    # -- face --------------------------------------------------------------
+    # Drawn last, over the head. Every mark here used to be a single logical
+    # pixel: at `ART_SCALE` four and `SUPERSAMPLE` two that is one pixel on a
+    # phone, so the hero had two specks for eyes and read as a blur with hair
+    # on it. A face is the first thing anybody looks at - these are the
+    # smallest marks that actually survive to the screen.
     c, _ = f.part()
-    brow = shift(skin.base, -0.40)
-    for ex in (MID_X + 3, MID_X + 8):
-        c.set(ex, head_cy - 3, brow)
-        c.set(ex + 1, head_cy - 3, brow)
-        c.set(ex, head_cy, hex_to_rgba("#20182e"))
-        c.set(ex, head_cy - 1, hex_to_rgba("#dfeaf5"))
-    c.set(MID_X + 9, head_cy + 2, shift(skin.base, -0.26))
-    for dx in range(3):
-        c.set(MID_X + 4 + dx, head_cy + 6, shift(skin.base, -0.34))
+    ink = hex_to_rgba("#231a2e")
+    white = hex_to_rgba("#f2f7ff")
+    brow = shift(hair.base, 0.06)
+    for ex, scale in ((MID_X + 3.2, 0.88), (MID_X + 8.4, 1.0)):
+        # eye: an ink almond, an iris, and a catchlight on the key side
+        c.ellipse(ex, head_cy - 0.4, 2.0 * scale, 2.5 * scale, ink)
+        c.ellipse(ex + 0.3, head_cy - 0.2, 1.3 * scale, 1.8 * scale, white)
+        c.ellipse(ex + 0.5, head_cy, 0.95 * scale, 1.25 * scale, hex_to_rgba("#3b4a74"))
+        c.ellipse(ex - 0.3, head_cy - 1.0, 0.55 * scale, 0.6 * scale, white)
+        # brow, angled down toward the nose - the whole of the expression
+        c.line(ex - 2.0 * scale, head_cy - 3.9, ex + 1.9 * scale, head_cy - 4.4,
+               brow, weight=1.4)
+    # nose: a shadow down the near side rather than a drawn shape
+    c.line(MID_X + 10.2, head_cy + 0.4, MID_X + 10.0, head_cy + 2.6,
+           shift(skin.base, -0.30), weight=1.3)
+    # mouth, and a touch of warmth under the cheekbone
+    c.line(MID_X + 5.2, head_cy + 5.2, MID_X + 8.6, head_cy + 5.0,
+           shift(skin.base, -0.44), weight=1.2)
+    c.ellipse(MID_X + 7.6, head_cy + 2.6, 2.2, 1.3,
+              mix(skin.base, hex_to_rgba("#e0705c"), 0.26))
     f.add(c, seam=False)
 
     # -- helm --------------------------------------------------------------

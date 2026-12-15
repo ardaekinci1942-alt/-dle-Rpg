@@ -168,6 +168,8 @@ export class BattleStage {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private scale = 1;
+  /** Device pixels per logical unit, set by `resize`. */
+  private device = 1;
   private w = 320;
   private h = 180;
 
@@ -225,6 +227,13 @@ export class BattleStage {
 
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
+    // How many device pixels one logical unit is worth. Band caches are built
+    // at that resolution, so a cache made for another window is useless.
+    const device = this.canvas.width / this.w;
+    if (Math.abs(device - this.device) > 0.001) {
+      this.device = device;
+      this.bands.clear();
+    }
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.scale((cssW * dpr) / this.w, (cssH * dpr) / this.h);
     this.ctx.imageSmoothingEnabled = false;
@@ -958,13 +967,18 @@ export class BattleStage {
   }
 
   /**
-   * One parallax band, blitted at its natural size.
+   * One parallax band, baked once at the resolution it will actually be shown
+   * at.
    *
-   * The source art is supersampled, so it has to be scaled down to the space
-   * it covers - and scaling with smoothing, two or three tiles wide, three
-   * bands deep, sixty times a second, was most of what the stage cost on a
-   * phone. Each band is scaled once into a tile-sized canvas and then blitted
-   * one to one, which a browser can do almost for free.
+   * Scaling the source with smoothing, two or three tiles wide, three bands
+   * deep, sixty times a second was most of what the stage cost on a phone, so
+   * each band is scaled once into a cache and then blitted. What the cache
+   * must not do is bake at *logical* size: the canvas carries a logical ->
+   * device transform of two or three on any phone, so a band cached at 320
+   * was blown up to 1170 device pixels by nearest neighbour on every frame.
+   * The art is supersampled and anti-aliased precisely so that it does not
+   * have to look like that - the pipeline spends four times the pixels on an
+   * edge and the stage was throwing the result away at the last step.
    */
   private bandTile(path: string): { canvas: HTMLCanvasElement; tile: number; tall: number } | null {
     const cached = this.bands.get(path);
@@ -974,12 +988,12 @@ export class BattleStage {
     const tile = Math.max(1, Math.round(img.width / BAND_SCALE));
     const tall = Math.max(1, Math.round(img.height / BAND_SCALE));
     const canvas = document.createElement('canvas');
-    canvas.width = tile;
-    canvas.height = tall;
+    canvas.width = Math.max(1, Math.round(tile * this.device));
+    canvas.height = Math.max(1, Math.round(tall * this.device));
     const c = canvas.getContext('2d');
     if (!c) return null;
     c.imageSmoothingEnabled = true;
-    c.drawImage(img, 0, 0, tile, tall);
+    c.drawImage(img, 0, 0, canvas.width, canvas.height);
     const entry = { canvas, tile, tall };
     this.bands.set(path, entry);
     return entry;
@@ -995,17 +1009,22 @@ export class BattleStage {
     const start = -Math.round(offset % tile);
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    // The cache holds exactly as many pixels as the destination covers, so
+    // this is a one-to-one blit however the transform is set; smoothing is on
+    // only to absorb the half pixel when the device ratio is not whole, which
+    // is the difference between a seam between tiles and none.
+    ctx.imageSmoothingEnabled = true;
     for (let x = start; x < this.w; x += tile) {
-      ctx.drawImage(canvas, x, y);
+      ctx.drawImage(canvas, x, y, tile, tall);
     }
     if (extendDown) {
       const bottom = y + tall;
       const remaining = this.h - bottom;
       if (remaining > 0) {
+        const srcY = canvas.height - 1;
         for (let x = start; x < this.w; x += tile) {
           // The band's last row, stretched to the bottom of the stage.
-          ctx.drawImage(canvas, 0, tall - 1, tile, 1, x, bottom, tile, remaining);
+          ctx.drawImage(canvas, 0, srcY, canvas.width, 1, x, bottom, tile, remaining);
         }
       }
     }

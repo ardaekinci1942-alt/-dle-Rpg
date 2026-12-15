@@ -30,6 +30,14 @@ MATERIALS: dict[str, str] = {
     "gold": "#f5bd3e",
     "leather": "#a4682f",
     "cloth": "#5566a8",
+    # The hero's own three. Every tier used to dress in one material for the
+    # tunic, the belt and the trousers alike, and since that material was
+    # `leather` the whole figure - skin included, which is the same hue a
+    # shade lighter - came out as one tan mass with a sword on it. A
+    # character reads by its values before it reads by its drawing.
+    "tunic": "#b4553c",
+    "trouser": "#3f4a6b",
+    "boot": "#54351e",
     "wood": "#8a5a2e",
     "bone": "#efe8cf",
     "flesh": "#f0a878",

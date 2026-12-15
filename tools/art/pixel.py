@@ -952,9 +952,19 @@ class Shaded:
                 self.c.setdev(xx, yy, self._tone(mat, self._lambert(u, -0.25, nz), xx, yy, bias,
                                                  n=(u, -0.25, nz)))
 
+    #: Fraction of a blade's length given over to the point.
+    POINT = 0.22
+
     def blade(self, x0: float, y0: float, x1: float, y1: float, width: float,
               mat: Ramp, taper: float = 0.35) -> None:
-        """A lit blade: two bevelled faces meeting at a bright central fuller."""
+        """A lit blade: two bevelled faces meeting at a bright central fuller.
+
+        `taper` thins the blade along its length; the last `POINT` of it then
+        closes to nothing. Without that the edge simply stopped at whatever
+        width the taper had reached, so every sword, dagger and spear in the
+        game ended in a flat chisel - which at sprite size reads less as a
+        weapon than as a plank.
+        """
         dx, dy = x1 - x0, y1 - y0
         length = math.hypot(dx, dy) or 1.0
         ux, uy = dx / length, dy / length
@@ -967,6 +977,9 @@ class Shaded:
             cx = x0 + dx * t
             cy = y0 + dy * t
             r = (width / 2) * (1.0 - taper * t)
+            if t > 1.0 - self.POINT:
+                # eased, so the point is a leaf rather than a wedge
+                r *= math.sqrt(max(0.0, (1.0 - t) / self.POINT))
             if r < 0.4 / sc:
                 continue
             span = int(math.ceil(r * sc)) + 1

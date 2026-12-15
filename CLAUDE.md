@@ -294,6 +294,60 @@ what separates a character from the backdrop now that the ink line is a
 hairline. The rim is gated on the lambert term: given a floor it puts a cold
 edge on the shadow side of everything, which reads as fog rather than light.
 
+**The scenery is lit by the renderer the cast is lit by.** Props in the near
+band go through `Shaded` - lambert, specular, rim, sampled along a material
+ramp - not flat fills with an inner shadow and a rim applied afterwards. That
+post-pass is a cut-paper look, and the scenery was the last place still
+wearing it: a fully lit wolf stood in front of a tree that was a mint pill on
+a brown stick. A tree is a tapered trunk, two boughs and a crown of clumps at
+different depths with a ragged border; one smooth ellipse of green is a
+lollipop whatever you shade it with, and a ring of equal circles around it is
+a bunch of grapes. The zone's signature prop takes the zone's *accent*, the
+same colour as the litter on the field, because drawn in the foliage green it
+is just another tree and the band has no landmark in it.
+
+**The sun is on the side the light comes from.** `LIGHT` puts the key at the
+upper left of every sprite in the game; the sky painted its sun at the upper
+right for the whole of development, so every shadow in the picture pointed at
+the light source.
+
+**A horizon is anti-aliased per device pixel.** `_ridge` marches device
+columns and blends the boundary pixel by the fractional height. Stepped per
+*logical* column it drew a staircase with treads four device pixels wide at
+`ART_SCALE` - and a skyline is the longest edge in the frame, so it is the one
+place a stair cannot be missed.
+
+**A contact shadow multiplies; it does not write.** `shadow_blob` *sets* a
+translucent black, which is right under a character on a transparent canvas
+and punches a hole straight through an opaque band. Anything grounding a prop
+on a band darkens what is already there, with a falloff - a hard-edged ellipse
+under a tree reads as a puddle.
+
+**A band is cached at the resolution it is shown at.** The canvas carries a
+logical-to-device transform of two or three on any phone, so a band baked at
+its logical size was blown up by nearest neighbour on every frame and arrived
+as blocks. The pipeline spends four times the pixels on an edge specifically
+so that does not happen; the cache is built at `tile * device` and the blit is
+one to one. Caches are dropped when that ratio changes.
+
+**A blade ends in a point.** `taper` thins a blade along its length and the
+last `POINT` of it closes to nothing. Without that the edge stopped at
+whatever width the taper had reached and every sword, dagger and spear in the
+game ended in a flat chisel.
+
+**The hero dresses in separated values.** Tunic, trousers, boots and one
+bright metal, each its own material. Every tier used to wear `leather` for the
+tunic, the belt and the trousers alike, and since skin is the same hue a shade
+lighter the whole figure came out as one tan mass with a sword on it. At
+ninety pixels tall hue barely registers; what the eye reads is the step from
+one value to the next.
+
+**A face is drawn in marks that survive to the screen.** At `ART_SCALE` four
+and `SUPERSAMPLE` two, one logical pixel is one pixel on a phone, so a face
+built from single-pixel `set` calls is two specks and a blur. Eyes are almonds
+with an iris and a catchlight, the brow is a weighted line, the nose is a
+shadow and not a shape.
+
 **Shadows are cool and highlights are warm.** A material ramp that only
 changes brightness - the same hue darker and lighter - is what makes rendered
 art look like a coloured-in drawing. Real surfaces shift temperature across a

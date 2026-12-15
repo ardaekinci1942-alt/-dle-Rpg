@@ -11,7 +11,8 @@ import math
 import random
 
 from palette import ZONE_SKIES
-from pixel import ART_SCALE, INK_WEIGHT, Canvas, RGBA, hex_to_rgba, mix, ramp, shift
+from pixel import (ART_SCALE, INK_WEIGHT, Canvas, RGBA, Ramp, Shaded, hex_to_rgba,
+                   mix, ramp, shift)
 
 BAND_W = 320
 SKY_W, SKY_H = 320, 180
@@ -40,12 +41,29 @@ def _wave(x: float, width: int, harmonics: list[tuple[float, float, float]]) -> 
 
 
 def _ridge(c: Canvas, base_y: float, harmonics, color: RGBA, cap: RGBA | None = None) -> None:
-    for x in range(c.lw):
-        h = base_y + _wave(x, c.lw, harmonics)
-        top = int(round(h))
-        c.rect(x, top, 1, c.lh - top, color)
+    """Fills everything under a wave, with an anti-aliased crest.
+
+    Stepped per *logical* column this drew a staircase: one column is four
+    device pixels wide at `ART_SCALE`, so every hill in the game had visible
+    4px treads along its skyline. Marching device columns makes the tread a
+    quarter the size, and blending the boundary pixel by the fractional part
+    of the height removes it altogether - a horizon is the longest edge in
+    the picture and the one place a stair is impossible to miss.
+    """
+    s = c.s
+    faded = (color[0], color[1], color[2], 0)
+    for xd in range(c.w):
+        h = (base_y + _wave(xd / s, c.lw, harmonics)) * s
+        top = int(math.floor(h))
+        frac = h - top
+        if 0 <= top < c.h and frac > 0.004:
+            cur = c.px[xd, top]
+            c.px[xd, top] = mix(color, cur if cur[3] else faded, frac)
+        for yd in range(max(0, top + 1), c.h):
+            c.px[xd, yd] = color
         if cap is not None:
-            c.rect(x, top, 1, 2, cap)
+            for yd in range(max(0, top + 1), min(c.h, top + 1 + 2 * s)):
+                c.px[xd, yd] = cap
 
 
 # --------------------------------------------------------------------------
@@ -93,12 +111,20 @@ def _cloud_bank(c: Canvas, cx: float, cy: float, w: float, h: float,
         ly = cy + math.sin(t * math.pi) * -h * 0.35 + rng.uniform(-h * 0.1, h * 0.1)
         lr = h * (0.55 + math.sin(t * math.pi) * 0.55) * rng.uniform(0.85, 1.15)
         lobes.append((lx, ly, lr))
+    # Lit as volumes, from the same upper-left key as everything else: a
+    # cloud built from a flat body with a flat crown laid over it is two
+    # stickers, and it was the one thing left in the sky still drawn that way.
+    # `span` keeps the sampling in the upper half of the ramp: a cloud has no
+    # deep shadow in it, and the full ramp turns one into a grey boulder.
+    s = Shaded(c, ambient=0.34, span=(0.46, 0.99))
+    cm = Ramp(mix(body, lit, 0.5))
     for lx, ly, lr in lobes:
-        c.ellipse(lx, ly, lr * 1.25, lr, body)
-    for lx, ly, lr in lobes:                      # the lit crowns, on top
-        c.ellipse(lx, ly - lr * 0.34, lr * 0.95, lr * 0.62, lit)
-    # A flat underside, so the bank sits on a line instead of floating as blobs.
-    c.rect(cx - w * 0.55, cy, w * 1.1, max(1.0, h * 0.28), body)
+        s.sphere(lx, ly, lr * 1.25, lr, cm, squash=0.5)
+    # A soft underside, so the bank sits on a line instead of floating as
+    # blobs. Flat `body` across the lobes read as a bar struck through them
+    # once the lobes themselves were lit.
+    for i in range(int(max(1.0, h * 0.3))):
+        c.rect(cx - w * 0.55, cy + i, w * 1.1, 1, mix(body, lit, 0.3 - i * 0.1))
 
 
 def make_sky(zone: str) -> Canvas:
@@ -124,7 +150,10 @@ def make_sky(zone: str) -> Canvas:
             c.set(x, y, (v, v, min(255, v + 20), rng.randint(90, 255)))
 
     # -- the light source, before the clouds so they can pass in front -------
-    cx, cy = int(SKY_W * 0.72), int(SKY_H * 0.24)
+    # Upper-left, because that is where LIGHT puts the key on every sprite.
+    # The sun sat on the right for the whole of development while the cast
+    # was lit from the left - every shadow in the picture pointed at it.
+    cx, cy = int(SKY_W * 0.26), int(SKY_H * 0.24)
     glow = hex_to_rgba(glow_hex)
     if zone in ("meadows", "frostpeak"):
         c.ellipse(cx, cy, 22, 22, mix(glow, hex_to_rgba(top), 0.55))
@@ -269,24 +298,185 @@ def make_far(zone: str) -> Canvas:
     return c
 
 
-def make_mid(zone: str) -> Canvas:
-    """The near band: a low ridge with props standing on it.
+# --------------------------------------------------------------------------
+# props
+# --------------------------------------------------------------------------
+# Scenery used to be drawn with flat fills and then given an inner shadow and
+# a rim as a post-pass. That is a cut-paper look, and it was the last place in
+# the game still wearing it: the cast got lambert, a Blinn-Phong highlight and
+# a rim sampled along each material's ramp, and then stood in front of a tree
+# that was a mint pill on a brown stick. Props are lit by the same `Shaded`
+# the characters are, from the same key, so the whole picture agrees about
+# where the light is.
 
-    Props are drawn into their own layer and outlined in one pass before being
-    laid over the ridge. Outlining each one separately would be the same
-    picture; outlining them together is one traversal, and props that overlap
-    end up sharing a line the way a drawn cluster of bushes does.
+
+def _contact(c: Canvas, cx: float, cy: float, rx: float, ry: float,
+             strength: float = 0.55) -> None:
+    """Darkens the band where a prop meets the ground.
+
+    Not `shadow_blob`: that *writes* a translucent black, which is right over
+    a transparent sprite canvas and punches a hole straight through an opaque
+    one. A band is opaque, so the shadow has to multiply what is already
+    there - and it falls off, because a hard-edged ellipse under a tree reads
+    as a puddle.
     """
+    s = c.s
+    for yy in range(max(0, int((cy - ry) * s)), min(c.h, int((cy + ry) * s) + 1)):
+        for xx in range(max(0, int((cx - rx) * s)), min(c.w, int((cx + rx) * s) + 1)):
+            u = ((xx + 0.5) / s - cx) / rx
+            v = ((yy + 0.5) / s - cy) / ry
+            d = u * u + v * v
+            if d >= 1.0:
+                continue
+            cur = c.px[xx, yy]
+            if not cur[3]:
+                continue
+            c.px[xx, yy] = mix(cur, (18, 22, 44, cur[3]), strength * (1.0 - d) ** 1.4)
+
+
+def _tree(s: Shaded, x: float, y: float, k: float, bark: Ramp, leaf: Ramp,
+          rng: random.Random) -> None:
+    """A trunk that tapers and forks, under a crown of lit clumps.
+
+    The crown is the part that matters. One ellipse of flat green is a
+    lollipop whatever you shade it with - what reads as foliage is a *ragged*
+    silhouette made of masses at different depths. The first attempt ringed
+    the crown with fourteen evenly spaced circles of one size and produced a
+    bunch of grapes; what works is masses of genuinely different sizes, half
+    of them buried in the ones in front, so the eye reads an edge it cannot
+    count.
+    """
+    h = (38 + rng.uniform(0, 22)) * k
+    lean = rng.uniform(-2.4, 2.4) * k
+    spread = (15.0 + rng.uniform(0, 4.5)) * k
+
+    # trunk: wide at the root, narrow at the fork, leaning off true
+    s.capsule(x, y + 2 * k, x + lean * 0.4, y - h * 0.56, 10.5 * k, 6.6 * k, bark)
+    s.capsule(x + lean * 0.4, y - h * 0.56, x + lean, y - h * 0.88, 6.6 * k, 4.2 * k, bark)
+    # two boughs into the crown, so the canopy is carried rather than balanced
+    for side, reach in ((-1, 0.95), (1, 0.8)):
+        s.capsule(x + lean * 0.7, y - h * (0.64 + 0.08 * reach),
+                  x + lean + side * 12 * k * reach, y - h * (0.94 + 0.06 * reach),
+                  4.6 * k, 2.0 * k, bark)
+
+    cx, cy = x + lean, y - h - 2 * k
+    # The shaded underside first, so everything after sits in front of it.
+    s.sphere(cx + 1.5 * k, cy + 7.5 * k, spread * 0.86, spread * 0.50, leaf,
+             bias=-0.20, squash=0.85)
+    # Big masses, asymmetric on purpose. Bias runs from the sunward clump
+    # down to the one in the canopy's own shade: a crown lit evenly is a ball.
+    masses = [(-0.46, 0.08, 0.60, 0.04), (0.42, 0.16, 0.54, -0.08),
+              (-0.05, -0.34, 0.63, 0.15), (-0.72, 0.36, 0.42, -0.02),
+              (0.70, 0.40, 0.38, -0.13), (0.14, 0.44, 0.48, -0.11),
+              (-0.34, -0.60, 0.34, 0.18)]
+    for ux, uy, ur, bias in masses:
+        j = rng.uniform(0.86, 1.14)
+        s.sphere(cx + ux * spread, cy + uy * spread,
+                 ur * spread * j, ur * spread * 0.88 * j, leaf, bias=bias)
+    # Then the frill: a handful of smaller clumps half-buried in the rim,
+    # at sizes that vary enough that nobody counts them.
+    for _ in range(9):
+        a = rng.uniform(0, math.tau)
+        rr = rng.uniform(0.14, 0.30) * spread
+        d = rng.uniform(0.72, 1.00)
+        px = cx + math.cos(a) * spread * d
+        py = cy + math.sin(a) * spread * 0.74 * d
+        lit = math.cos(a) < 0 and math.sin(a) < 0
+        s.sphere(px, py, rr, rr * 0.86, leaf, bias=0.14 if lit else -0.09)
+
+
+def _mushroom(s: Shaded, x: float, y: float, k: float, stalk: Ramp, cap: Ramp,
+              rng: random.Random) -> None:
+    """Stalk, cap, gills and spots. The gills are what say "underside"."""
+    big = rng.random() < 0.5
+    w = (10.5 if big else 7.5) * k
+    stem_h = (19 if big else 12) * k
+    bend = rng.uniform(-1.6, 1.6) * k
+    s.capsule(x, y + 1, x + bend, y - stem_h, 6.4 * k, 5.0 * k, stalk)
+    # A ring of gills under the cap, drawn before it so the cap overhangs.
+    s.capsule(x + bend - w * 0.56, y - stem_h + 1.5 * k,
+              x + bend + w * 0.56, y - stem_h + 1.5 * k,
+              4.6 * k, 4.6 * k, Ramp(shift(stalk.base, -0.42)))
+    s.sphere(x + bend, y - stem_h + 1 * k, w, w * 0.70, cap, squash=0.80)
+    for i in range(3 if big else 2):
+        a = -0.9 + i * 0.85
+        s.sphere(x + bend + math.cos(a) * w * 0.48, y - stem_h - w * 0.22 + math.sin(a) * 2 * k,
+                 2.4 * k, 1.7 * k, Ramp(shift(cap.base, 0.34)), bias=0.12)
+
+
+def _rock(s: Shaded, x: float, y: float, k: float, stone: Ramp, rng: random.Random) -> None:
+    """A boulder: a main mass, a shoulder and a chip, all sitting on the line."""
+    w = (17 + rng.uniform(0, 5)) * k
+    s.sphere(x, y - w * 0.52, w, w * 0.70, stone, squash=0.86)
+    s.sphere(x + w * 0.68, y - w * 0.22, w * 0.55, w * 0.42, stone, squash=0.86, bias=-0.08)
+    s.sphere(x - w * 0.74, y - w * 0.16, w * 0.40, w * 0.30, stone, squash=0.86, bias=-0.05)
+    # A lit facet across the sunward shoulder: rock is faceted, not rolled.
+    s.slab([(x - w * 0.80, y - w * 0.62), (x - w * 0.05, y - w * 0.96),
+            (x + w * 0.42, y - w * 0.70), (x - w * 0.30, y - w * 0.44)],
+           stone, normal=(-0.42, -0.60, 0.68), edge_light=False)
+
+
+def _crystal(s: Shaded, x: float, y: float, k: float, gem: Ramp, rng: random.Random) -> None:
+    """A shard cluster. Facets, because that is the whole of what a crystal is.
+
+    Each face gets its own normal, so the same ramp reads as three different
+    brightnesses meeting at a hard edge - which no amount of shading applied
+    to one silhouette will do.
+    """
+    for j, (ox, scale, tilt) in enumerate((( -7.0, 0.62, -0.22), (6.5, 0.70, 0.18), (0.0, 1.0, 0.0))):
+        h = (30 + rng.uniform(0, 14)) * k * scale
+        w = 9.5 * k * scale
+        bx = x + ox * k
+        tipx = bx + tilt * h
+        s.slab([(tipx, y - h), (bx + w * 0.15, y - h * 0.34), (bx, y)],
+               gem, normal=(-0.62, -0.38, 0.68), edge_light=False, bias=0.06)
+        s.slab([(tipx, y - h), (bx + w, y - h * 0.40), (bx + w * 0.55, y),
+                (bx + w * 0.15, y - h * 0.34)],
+               gem, normal=(0.52, -0.22, 0.82), edge_light=False, bias=-0.10)
+        # A bright core line down the ridge where the two faces meet.
+        s.capsule(tipx, y - h * 0.94, bx + w * 0.14, y - h * 0.30, 1.6 * k, 1.0 * k,
+                  Ramp(shift(gem.base, 0.42)), bias=0.3)
+
+
+def _grave(s: Shaded, x: float, y: float, k: float, stone: Ramp, rng: random.Random) -> None:
+    """A leaning headstone on a plinth."""
+    tilt = rng.uniform(-2.6, 2.6) * k
+    h = (24 + rng.uniform(0, 10)) * k
+    s.slab([(x - 9 * k + tilt, y - h), (x + 9 * k + tilt, y - h),
+            (x + 10 * k, y), (x - 10 * k, y)], stone, normal=(-0.30, -0.26, 0.92))
+    s.sphere(x + tilt, y - h + 1 * k, 9 * k, 7 * k, stone, squash=0.7)
+    # A sunk face, so the stone has a front rather than being a slab.
+    s.slab([(x - 5.5 * k + tilt, y - h + 4 * k), (x + 5.5 * k + tilt, y - h + 4 * k),
+            (x + 6 * k, y - 4 * k), (x - 6 * k, y - 4 * k)],
+           Ramp(shift(stone.base, -0.26)), normal=(-0.1, 0.1, 0.99), edge_light=False)
+    s.capsule(x - 12 * k, y - 1 * k, x + 12 * k, y - 1 * k, 5 * k, 5 * k,
+              Ramp(shift(stone.base, -0.12)))
+
+
+def _coral(s: Shaded, x: float, y: float, k: float, m: Ramp, rng: random.Random) -> None:
+    """A fan of tapering arms with bulbs on the ends."""
+    s.sphere(x, y - 2 * k, 9 * k, 5 * k, m, squash=0.8)
+    for j in range(4):
+        a = -math.pi * (0.28 + 0.16 * j) + rng.uniform(-0.07, 0.07)
+        reach = (24 + rng.uniform(0, 10)) * k
+        ex, ey = x + math.cos(a) * reach, y - 2 * k + math.sin(a) * reach
+        mx, my = x + math.cos(a + 0.22) * reach * 0.55, y - 2 * k + math.sin(a + 0.22) * reach * 0.55
+        s.capsule(x, y - 2 * k, mx, my, 5.4 * k, 4.0 * k, m)
+        s.capsule(mx, my, ex, ey, 4.0 * k, 2.4 * k, m)
+        s.sphere(ex, ey, 3.0 * k, 3.0 * k, Ramp(shift(m.base, 0.26)), bias=0.14)
+
+
+def make_mid(zone: str) -> Canvas:
+    """The near band: a low ridge with lit props standing on it."""
     _, _, _, near_hex, _ = ZONE_SKIES[zone]
     c = Canvas(BAND_W, MID_H, ART_SCALE)
     m = ramp(near_hex)
-    col = m.base
 
     harmonics = [(2, 6, 1.4), (4, 3, 0.3), (9, 1.5, 2.0)]
     # The ground the props stand on sits low in a tall band, leaving the room
     # above it for the props themselves.
     horizon = MID_H - 26
-    _ridge(c, horizon, harmonics, col)
+    _ridge(c, horizon, harmonics, m.base)
 
     rng = random.Random((hash(zone) >> 3) & 0xFFFF)
     props = {
@@ -306,94 +496,130 @@ def make_mid(zone: str) -> Canvas:
     }[zone]
 
     layer = Canvas(BAND_W, MID_H, ART_SCALE)
-    leaf = shift(m.base, 0.10)
-    trunk = ramp("#8a5a2e").base
-    cap = ramp("#7ff0dc").base
-    stalk = ramp("#f2f6ff").base
-    # Laid down back to front in two passes, so the shorter pieces overlap the
-    # taller ones and the band has depth rather than a single row of silhouettes.
-    # Few and far apart. The characters fight in front of this band, and a row
-    # of props at every interval turns into a picket fence they stand behind.
-    # Gaps are what make the ones that are there read as landmarks.
+    s = Shaded(layer)
+    # Materials, all derived from the zone's own near colour so every zone
+    # keeps its palette, with the trunk pulled toward a neutral bark brown.
+    leaf = Ramp(shift(m.base, 0.08))
+    bark = ramp("#6b4426")
+    stone = Ramp(mix(shift(m.base, -0.18), hex_to_rgba("#8e8d9c"), 0.55))
+    gem = Ramp(mix(m.base, hex_to_rgba("#9fe8ff"), 0.35))
+    stalk = Ramp(mix(shift(m.base, 0.30), hex_to_rgba("#e8e2d4"), 0.55))
+    # The signature prop takes the zone's own accent, the same colour as the
+    # small things scattered on the field below. Drawn in the foliage green
+    # it was a second tree: a band whose landmark reads as more of the
+    # background has no landmark in it.
+    cap = Ramp(mix(hex_to_rgba(GROUND_PROP[zone]), m.base, 0.22))
+
+    # Laid down back to front, so the shorter pieces overlap the taller ones
+    # and the band has depth rather than a single row of silhouettes. Few and
+    # far apart: the characters fight in front of this band, and a prop at
+    # every interval turns into a picket fence they stand behind.
+    # Sizes vary per prop, not per rank. Nine props at two sizes read as two
+    # rows of identical furniture; the eye counts them. A stand of trees has
+    # saplings and old growth in it, and that is most of what makes a band
+    # look grown rather than placed.
     plan: list[tuple[float, str, float]] = []
     for i in range(5):
-        plan.append((i * (BAND_W / 5) + rng.randint(6, 34), second, 0.9))
+        plan.append((i * (BAND_W / 5) + rng.randint(2, 46), second,
+                     0.60 + rng.random() * 0.46))
     for i in range(4):
-        plan.append((i * (BAND_W / 4) + rng.randint(24, 60), props, 1.0))
+        plan.append((i * (BAND_W / 4) + rng.randint(10, 70), props,
+                     0.72 + rng.random() * 0.50))
+    plan.sort(key=lambda p: p[2])            # small ones in front
 
-    for i, (x, kind, size) in enumerate(plan):
+    for x, kind, size in plan:
         y = horizon + _wave(x, BAND_W, harmonics)
-        if kind == "mushroom":
-            # The reference's signature prop: a fat pale stalk under a wide
-            # mint cap, in two sizes so a row of them is not a fence.
-            big = i % 2 == 0
-            w, hh = ((22, 16) if big else (15, 11))
-            w, hh = w * size, hh * size
-            stem = hh + (18 if big else 11) * size
-            layer.rect(x - w * 0.24, y - stem, max(3, w * 0.48), stem, stalk)
-            layer.ellipse(x, y - stem + 1, w, hh, cap)
-            layer.rect(x - w, y - stem + 1, w * 2, hh + 1, cap)
-        elif kind == "tree":
-            hgt = (32 + (i * 11) % 14) * size
-            layer.rect(x - 4 * size, y - hgt, 8 * size, hgt, trunk)
-            layer.ellipse(x, y - hgt - 6 * size, 21 * size, 16 * size, leaf)
-            layer.ellipse(x - 14 * size, y - hgt + 3 * size, 13 * size, 11 * size, leaf)
-            layer.ellipse(x + 14 * size, y - hgt + 3 * size, 13 * size, 11 * size, leaf)
-        elif kind == "grave":
-            hgt = (26 + (i * 9) % 12) * size
-            layer.rect(x - 9 * size, y - hgt, 19 * size, hgt, leaf)
-            layer.ellipse(x, y - hgt, 9.5 * size, 8 * size, leaf)
-        elif kind == "rock":
-            layer.ellipse(x, y - 9 * size, 20 * size, 13 * size, leaf)
-            layer.ellipse(x + 13 * size, y - 4 * size, 11 * size, 8 * size, leaf)
-        elif kind == "coral":
-            for k in range(4):
-                layer.line(x, y, x + (k - 1.5) * 12 * size, y - (26 + k * 5) * size, leaf, weight=5)
-        elif kind == "crystal":
-            hgt = (30 + (i * 7) % 18) * size
-            layer.poly([(x, y - hgt), (x + 11 * size, y - hgt * 0.4), (x, y),
-                        (x - 11 * size, y - hgt * 0.4)], leaf)
-    # Shaded, not outlined: the near band is scenery, and scenery that carries
-    # the same ink line as the cast fights it for attention.
-    layer.inner_shadow(shift(m.base, -0.45), 0.45)
-    layer.rim_light(shift(m.base, 0.35), 0.30)
+        # Drawn three times, one band apart. The primitives clip, so this
+        # costs the two off-screen copies and buys a prop that crosses the
+        # seam instead of being sliced in half by it - this band scrolls
+        # forever, so a cut edge is visible every few seconds.
+        for wrap in (-BAND_W, 0, BAND_W):
+            px = x + wrap
+            if px < -40 or px > BAND_W + 40:
+                continue
+            if kind == "tree":
+                _tree(s, px, y, size, bark, leaf, random.Random(int(x * 31) ^ 0x51))
+            elif kind == "mushroom":
+                _mushroom(s, px, y, size, stalk, cap, random.Random(int(x * 17) ^ 0x7b))
+            elif kind == "rock":
+                _rock(s, px, y, size, stone, random.Random(int(x * 13) ^ 0x3d))
+            elif kind == "crystal":
+                _crystal(s, px, y, size, gem, random.Random(int(x * 23) ^ 0x1f))
+            elif kind == "grave":
+                _grave(s, px, y, size, stone, random.Random(int(x * 29) ^ 0x66))
+            elif kind == "coral":
+                _coral(s, px, y, size, cap, random.Random(int(x * 11) ^ 0x44))
+
+    # A fringe along the crest. The ridge is a filled column per x, so its top
+    # is a clean mathematical curve - which reads as a cut edge however well
+    # the things standing on it are drawn.
+    fringe = Shaded(layer)
+    fm = Ramp(shift(m.base, -0.06))
+    frng = random.Random((hash(zone) >> 5) & 0xFFFF)
+    for i in range(130):
+        fx = frng.uniform(0, BAND_W)
+        fy = horizon + _wave(fx, BAND_W, harmonics)
+        fh = frng.uniform(1.6, 4.2)
+        fringe.capsule(fx, fy + 1, fx + frng.uniform(-1.6, 1.6), fy - fh, 1.5, 0.5, fm)
+
+    # A contact shadow where each prop meets the ridge, so nothing floats.
+    for x, _kind, size in plan:
+        y = horizon + _wave(x, BAND_W, harmonics)
+        for wrap in (-BAND_W, 0, BAND_W):
+            _contact(c, x + wrap, y + 1, 14 * size, 3.2 * size, 0.42)
     c.blit(layer)
     _haze(c, hex_to_rgba(ZONE_SKIES[zone][1]), 0, horizon, 0.22)
     return c
 
 
 def make_ground(zone: str) -> Canvas:
-    """The field the fight stands on: two flat greens under an ink horizon."""
+    """The field the fight stands on: lit turf with lit things lying on it."""
     _, _, _, near_hex, _ = ZONE_SKIES[zone]
     c = Canvas(BAND_W, GROUND_H, ART_SCALE)
     m = ramp(near_hex)
 
-    # Two flat bands, not a gradient: a strip of lighter ground at the horizon
-    # and the field below it. The line between them is the horizon, and it is
-    # drawn in ink like everything else.
+    # Two flat bands: a strip of lighter ground at the horizon and the field
+    # below it, with a lip of shadow where they meet instead of an ink rule.
     lip = int(GROUND_H * 0.22)
-    c.rect(0, 0, BAND_W, lip, m.at(0.68))
-    c.rect(0, lip, BAND_W, GROUND_H - lip, m.at(0.52))
-    # A lip of shadow where the field meets the horizon, instead of an ink rule.
+    # The lip used to be a flat lighter rectangle. Behind the near band's
+    # props that bright strip read as a river running across the zone; it is
+    # a gradient now, so the field recedes into the horizon instead.
+    for y in range(lip):
+        c.rect(0, y, BAND_W, 1, mix(m.at(0.60), m.at(0.58), (y / max(1, lip)) ** 0.7))
+    c.rect(0, lip, BAND_W, GROUND_H - lip, m.at(0.56))
     for i in range(4):
-        c.rect(0, i, BAND_W, 1, mix(m.at(0.68), shift(m.base, -0.5), 0.55 - i * 0.13))
-    c.rect(0, lip, BAND_W, 1, shift(m.base, -0.14))
+        c.rect(0, i, BAND_W, 1, mix(m.at(0.60), shift(m.base, -0.5), 0.55 - i * 0.13))
+    # The field is lit, not flat: brighter toward the horizon where it catches
+    # the sky, falling off to the bottom of the screen, which is in the
+    # viewer's own shadow. A single flat green is the one thing that will
+    # always read as a slab of paper however good everything standing on it is.
+    for y in range(lip, GROUND_H):
+        t = (y - lip) / max(1, GROUND_H - lip - 1)
+        c.rect(0, y, BAND_W, 1, mix(m.at(0.58), m.at(0.42), t ** 0.8))
 
     rng = random.Random((hash(zone) >> 7) & 0xFFFF)
-    # Grass first, as texture.
-    tuft = shift(m.base, -0.16)
-    for _ in range(46):
-        x, y = rng.randrange(BAND_W), rng.randrange(lip + 3, GROUND_H - 2)
-        c.line(x, y, x + rng.choice((-2, 2)), y - 3, tuft, weight=1)
-        c.line(x, y, x, y - 4, tuft, weight=1)
-    for _ in range(11):
-        x, y = rng.randrange(BAND_W), rng.randrange(lip + 4, GROUND_H - 4)
-        c.ellipse(x, y, rng.randint(2, 4), 2, shift(m.base, 0.12))
+    turf = Canvas(BAND_W, GROUND_H, ART_SCALE)
+    ts = Shaded(turf)
+    blade_m = Ramp(shift(m.base, -0.10))
+    # Grass in clumps, not single scratches. A scratch one pixel wide survives
+    # neither the downsample nor the eye; three blades fanning out of one root
+    # read as a tuft at any size, and a field of tufts reads as grass.
+    for _ in range(34):
+        x = rng.uniform(0, BAND_W)
+        y = rng.uniform(lip + 3, GROUND_H - 1)
+        k = 0.7 + (y - lip) / (GROUND_H - lip) * 0.9
+        for j in (-1, 0, 1):
+            lean = j * rng.uniform(1.4, 2.6)
+            ts.capsule(x, y, x + lean * k, y - (4.0 + abs(j) * -1.1 + rng.uniform(0, 1.6)) * k,
+                       1.7 * k, 0.5 * k, blade_m)
+    c.blit(turf)
 
-    # Then things standing *on* it, outlined like everything else. The field
-    # the fight happens on was the emptiest part of the picture: a flat green
-    # slab with a few scratches. What fills a scene is objects, not texture.
+    # Things standing *on* the field. What fills a scene is objects, not
+    # texture - but they are lit like everything else now, and the pale stalk
+    # they used to be drawn with was so close to white that at game size a
+    # toadstool read as a stray blank pixel on the grass.
     litter = Canvas(BAND_W, GROUND_H, ART_SCALE)
+    ls = Shaded(litter)
     small = {
         "meadows": "toadstool", "thornwood": "toadstool", "crypt": "bone",
         "wastes": "stone", "frostpeak": "stone", "abyss": "shell",
@@ -401,28 +627,34 @@ def make_ground(zone: str) -> Canvas:
         "marsh": "toadstool", "cavern": "shard", "skyreach": "stone",
         "necropolis": "bone", "dreamveil": "shard",
     }[zone]
-    cap = ramp(GROUND_PROP[zone]).base
-    stalk = ramp("#f2f6ff").base
+    cap = ramp(GROUND_PROP[zone])
+    stalk = Ramp(mix(shift(m.base, 0.26), hex_to_rgba("#ddd6c4"), 0.5))
+    stone = Ramp(mix(shift(m.base, -0.14), hex_to_rgba("#8e8d9c"), 0.5))
     for i in range(7):
         x = i * (BAND_W / 7) + rng.randint(4, 30)
         y = rng.randrange(lip + 6, GROUND_H - 3)
-        k = 1.15 + ((i * 7) % 5) * 0.22
+        k = 1.0 + ((i * 7) % 5) * 0.18
+        _contact(c, x, y + 0.5, 5.0 * k, 1.7 * k, 0.40)
         if small == "toadstool":
-            litter.rect(x - 1, y - 5 * k, 2.5, 5 * k, stalk)
-            litter.ellipse(x, y - 5 * k, 5 * k, 3.4 * k, cap)
-            litter.rect(x - 5 * k, y - 5 * k, 10 * k, 2, cap)
+            ls.capsule(x, y, x + 0.6 * k, y - 4.4 * k, 2.2 * k, 1.8 * k, stalk)
+            ls.sphere(x + 0.6 * k, y - 4.6 * k, 4.2 * k, 2.8 * k, cap, squash=0.8)
         elif small == "bone":
-            litter.rect(x - 5 * k, y - 1.5, 10 * k, 2.4, cap)
-            litter.ellipse(x - 5 * k, y - 0.4, 2 * k, 2 * k, cap)
-            litter.ellipse(x + 5 * k, y - 0.4, 2 * k, 2 * k, cap)
+            ls.capsule(x - 4 * k, y - 1 * k, x + 4 * k, y - 1.4 * k, 2.2 * k, 2.2 * k, cap)
+            for e in (-4, 4):
+                ls.sphere(x + e * k, y - 1.2 * k, 1.9 * k, 1.9 * k, cap)
         elif small == "stone":
-            litter.ellipse(x, y, 5 * k, 3 * k, cap)
+            ls.sphere(x, y - 1.4 * k, 4.4 * k, 2.8 * k, stone, squash=0.85)
+            ls.sphere(x + 3.2 * k, y - 0.6 * k, 2.2 * k, 1.5 * k, stone, squash=0.85, bias=-0.07)
         elif small == "shell":
-            litter.ellipse(x, y, 4 * k, 4 * k, cap)
-            litter.rect(x - 4 * k, y, 8 * k, 3, cap)
-        else:
-            litter.poly([(x, y - 8 * k), (x + 3 * k, y - 3 * k), (x, y), (x - 3 * k, y - 3 * k)], cap)
-    litter.inner_shadow(shift(m.base, -0.5), 0.4)
+            ls.sphere(x, y - 2 * k, 3.6 * k, 3.6 * k, cap, squash=0.9)
+            for j in range(3):
+                ls.capsule(x - 3 * k + j * 3 * k, y - 4.6 * k, x - 3.4 * k + j * 3 * k, y,
+                           1.2 * k, 1.0 * k, Ramp(shift(cap.base, -0.22)))
+        else:                                    # shard
+            ls.slab([(x, y - 8 * k), (x + 2.6 * k, y - 3 * k), (x + 1.2 * k, y)],
+                    cap, normal=(0.5, -0.3, 0.81), edge_light=False)
+            ls.slab([(x, y - 8 * k), (x - 2.6 * k, y - 3 * k), (x - 1.2 * k, y)],
+                    cap, normal=(-0.6, -0.3, 0.74), edge_light=False, bias=0.08)
     c.blit(litter)
     return c
 
@@ -463,18 +695,27 @@ def make_frame(zone: str) -> Canvas:
         if kind == "leaves":
             # A bough entering from the top corner, and a clump rising from the
             # bottom one, so the frame reads as depth on both axes.
+            #
+            # Silhouette is all this band has - it is unlit by design - so the
+            # shape has to do the work. A stack of smooth ellipses reads as a
+            # dark cloud; the same mass with a ragged border reads as foliage,
+            # and the border is the entire difference.
+            def clump(lx: float, ly: float, r: float) -> None:
+                c.ellipse(lx, ly, r * 1.2, r * 0.78, dark)
+                for _ in range(9):
+                    a = rng.uniform(0, math.tau)
+                    d = rng.uniform(0.74, 1.08)
+                    rr = r * rng.uniform(0.18, 0.40)
+                    c.ellipse(lx + math.cos(a) * r * 1.12 * d,
+                              ly + math.sin(a) * r * 0.72 * d, rr, rr * 0.86, dark)
+
             for i in range(7):
                 t = i / 6
-                lx = ox + side * (4 + t * 62)
-                ly = 6 + t * 46 + rng.uniform(-5, 5)
-                r = 30 - t * 13
-                c.ellipse(lx, ly, r * 1.25, r * 0.8, dark)
+                clump(ox + side * (4 + t * 62), 6 + t * 46 + rng.uniform(-5, 5), 30 - t * 13)
             for i in range(5):
                 t = i / 4
-                lx = ox + side * (2 + t * 54)
-                ly = FRAME_H - 4 - t * 40 + rng.uniform(-6, 6)
-                r = 34 - t * 15
-                c.ellipse(lx, ly, r * 1.15, r * 0.9, dark)
+                clump(ox + side * (2 + t * 54),
+                      FRAME_H - 4 - t * 40 + rng.uniform(-6, 6), 34 - t * 15)
         elif kind == "stone":
             # A pillar of rock cut off by the edge of the frame.
             c.poly([(ox, 0), (ox + side * 54, 0), (ox + side * 30, FRAME_H * 0.42),
