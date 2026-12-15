@@ -208,15 +208,32 @@ def icon_chest() -> Canvas:
 
 
 def icon_gloves() -> Canvas:
+    """A gauntlet, half closed.
+
+    Four identical fingers standing straight up in a row is a comb, and that
+    is exactly what this read as in the bag. A hand reads from a *curl*: the
+    fingers fan, they are each a different length, the knuckles arc across
+    the back of the hand, and a thumb crosses in front of them.
+    """
     c, s = _new()
     leather, steel = mat("leather"), mat("steel")
-    s.slab([(13, 20), (33, 20), (33, 39), (13, 39)], leather, normal=(-0.35, -0.3, 0.89))
-    for i in range(4):
-        s.capsule(15 + i * 5, 20, 15 + i * 5, 9, 4.5, 4, leather)
-    s.capsule(33, 22, 40, 28, 8, 6, leather)
-    for i in range(4):
-        s.sphere(15 + i * 5, 19, 2.8, 2.4, steel)
-    s.capsule(13, 33, 33, 33, 6, 6, steel)
+    dark = Ramp(shift(leather.base, -0.30))
+
+    # flared cuff at the wrist
+    s.capsule(24, 44, 24, 36, 16, 21, dark)
+    # the hand itself, one mass - fingers read against it, not instead of it
+    s.capsule(23, 36, 25, 22, 25, 23, leather)
+    # fingers: fanned, curling right, each a different length
+    for i, (fx, top, lean, w) in enumerate(((16.5, 13.5, 1.2, 7.4),
+                                            (22.5, 10.5, 1.8, 7.8),
+                                            (28.0, 12.0, 2.2, 7.2),
+                                            (33.0, 16.0, 2.0, 6.2))):
+        s.capsule(fx, 23, fx + lean, top, w, w * 0.84, leather)
+        s.sphere(fx + lean * 0.4, top + 1.5, w * 0.46, w * 0.40, steel)   # knuckle plate
+    # thumb, across the front and lower than every finger
+    s.capsule(14, 29, 9.5, 22, 8.0, 6.4, Ramp(shift(leather.base, 0.08)))
+    # a steel band at the wrist, the one bright line
+    s.capsule(13, 35, 35, 33, 5.5, 5.5, steel)
     return _finish(c)
 
 

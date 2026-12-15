@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import random
+import zlib
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
@@ -534,6 +535,19 @@ def _n(u: float, v: float) -> float:
     a = g[y0][x0] + (g[y0][x1] - g[y0][x0]) * fu
     b = g[y1][x0] + (g[y1][x1] - g[y1][x0]) * fu
     return a + (b - a) * fv
+
+
+def seed_of(*parts: object) -> int:
+    """A stable seed from any set of names.
+
+    Not `hash()`. Python randomises the hash of a string per process, so every
+    `hash(zone)` and `hash(spec.key)` in this pipeline drew a different number
+    on every run: a zone's props, clouds, stars and litter were laid out
+    afresh each time, and every creature's coat was reseeded. The art has
+    never been reproducible, which also means no diff of `public/assets` has
+    ever shown what a change actually did - all 176 files moved every time.
+    """
+    return zlib.crc32("\x1f".join(str(p) for p in parts).encode("utf-8"))
 
 
 def texture(c: "Canvas", kind: str, mat: Ramp, seed: int = 0, density: float = 1.0) -> None:

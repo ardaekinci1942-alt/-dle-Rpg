@@ -800,9 +800,22 @@ export class BattleStage {
 
   /** Repaints the cached layers when the stage or the zone changes. */
   private buildLayers(art: string): void {
-    const key = `${art}|${this.w}x${this.h}|${this.groundY}`;
+    const key = `${art}|${this.w}x${this.h}@${this.device}|${this.groundY}`;
     if (key === this.layerKey) return;
     const g = this.groundY;
+    // Baked at device resolution and blitted back at logical size, for the
+    // same reason the parallax bands are: a layer cached at `this.w` is
+    // stretched two or three times by the canvas transform, and the sun, the
+    // clouds and the edge framing arrived as blocks. Everything below still
+    // draws in logical units - the context carries the scale.
+    const d = this.device;
+    const dev = (c: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+      c.width = Math.max(1, Math.round(this.w * d));
+      c.height = Math.max(1, Math.round(this.h * d));
+      const cx = c.getContext('2d');
+      if (cx) cx.scale(d, d);
+      return cx;
+    };
 
     // -- sky ---------------------------------------------------------------
     const sky = getImage(zoneBand(art, 'sky'));
@@ -813,9 +826,7 @@ export class BattleStage {
     // never repaired itself, because the key matched from then on.
     this.layerKey = sky && frameImg ? key : '';
     const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = Math.max(1, this.w);
-    skyCanvas.height = Math.max(1, this.h);
-    const sc = skyCanvas.getContext('2d');
+    const sc = dev(skyCanvas);
     if (sc) {
       if (sky) {
         // Fit to width and sit the bottom edge on the horizon. Stretching to
@@ -835,9 +846,7 @@ export class BattleStage {
 
     // -- edge framing and vignette ----------------------------------------
     const frameCanvas = document.createElement('canvas');
-    frameCanvas.width = Math.max(1, this.w);
-    frameCanvas.height = Math.max(1, this.h);
-    const fc = frameCanvas.getContext('2d');
+    const fc = dev(frameCanvas);
     const img = frameImg;
     if (fc && img) {
       // Full stage height and a capped width, rather than the source's own
@@ -963,7 +972,7 @@ export class BattleStage {
   private drawForeground(zoneId: string): void {
     const ctx = this.ctx;
     this.buildLayers(zoneArt(zoneById(zoneId)?.id ?? ZONES[0].id));
-    if (this.overlayLayer) ctx.drawImage(this.overlayLayer, 0, 0);
+    if (this.overlayLayer) ctx.drawImage(this.overlayLayer, 0, 0, this.w, this.h);
   }
 
   /**

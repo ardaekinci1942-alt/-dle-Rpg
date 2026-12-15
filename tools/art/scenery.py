@@ -12,7 +12,7 @@ import random
 
 from palette import ZONE_SKIES
 from pixel import (ART_SCALE, INK_WEIGHT, Canvas, RGBA, Ramp, Shaded, hex_to_rgba,
-                   mix, ramp, shift)
+                   mix, ramp, seed_of, shift)
 
 BAND_W = 320
 SKY_W, SKY_H = 320, 180
@@ -137,7 +137,7 @@ def make_sky(zone: str) -> Canvas:
         # eased so the bright band near the horizon is wide
         c.rect(0, y, SKY_W, 1, mix(a, b, t ** 0.72))
 
-    rng = random.Random(hash(zone) & 0xFFFF)
+    rng = random.Random(seed_of(zone) & 0xFFFF)
     # Stars belong to the zones that are actually at night, not to every zone
     # whose sky happens to be dark - the Ember Wastes are lit by a volcano at
     # midday and had a starfield over it.
@@ -478,7 +478,7 @@ def make_mid(zone: str) -> Canvas:
     horizon = MID_H - 26
     _ridge(c, horizon, harmonics, m.base)
 
-    rng = random.Random((hash(zone) >> 3) & 0xFFFF)
+    rng = random.Random(seed_of(zone, 'props') & 0xFFFF)
     props = {
         "meadows": "mushroom", "thornwood": "tree", "crypt": "grave", "wastes": "rock",
         "frostpeak": "rock", "abyss": "coral", "spire": "crystal", "throne": "crystal",
@@ -555,7 +555,7 @@ def make_mid(zone: str) -> Canvas:
     # the things standing on it are drawn.
     fringe = Shaded(layer)
     fm = Ramp(shift(m.base, -0.06))
-    frng = random.Random((hash(zone) >> 5) & 0xFFFF)
+    frng = random.Random(seed_of(zone, 'fringe') & 0xFFFF)
     for i in range(130):
         fx = frng.uniform(0, BAND_W)
         fy = horizon + _wave(fx, BAND_W, harmonics)
@@ -597,7 +597,7 @@ def make_ground(zone: str) -> Canvas:
         t = (y - lip) / max(1, GROUND_H - lip - 1)
         c.rect(0, y, BAND_W, 1, mix(m.at(0.58), m.at(0.42), t ** 0.8))
 
-    rng = random.Random((hash(zone) >> 7) & 0xFFFF)
+    rng = random.Random(seed_of(zone, 'ground') & 0xFFFF)
     turf = Canvas(BAND_W, GROUND_H, ART_SCALE)
     ts = Shaded(turf)
     blade_m = Ramp(shift(m.base, -0.10))
@@ -681,7 +681,7 @@ def make_frame(zone: str) -> Canvas:
     # lighter than the mountains it was supposed to be standing in front of.
     dark = mix(shift(m.base, -0.5), hex_to_rgba("#141a28"), 0.55)
     edge = mix(dark, m.base, 0.22)
-    rng = random.Random((hash(zone) >> 11) & 0xFFFF)
+    rng = random.Random(seed_of(zone, 'frame') & 0xFFFF)
     kind = {
         "meadows": "leaves", "thornwood": "leaves", "crypt": "stone", "wastes": "stone",
         "frostpeak": "stone", "abyss": "leaves", "spire": "shard", "throne": "shard",

@@ -72,7 +72,8 @@ export function bar(fill: number, className = '', label?: string): HTMLElement {
   );
 }
 
-/** Pixel-art image; the CSS pins `image-rendering: pixelated`. */
+/** Sprite image. The CSS leaves `image-rendering` at `auto`: the art is
+ *  anti-aliased by the pipeline, and `pixelated` throws that away. */
 export function pixelImg(src: string, alt = '', className = ''): HTMLImageElement {
   return h('img', { class: `pixel ${className}`, src, alt, loading: 'lazy' });
 }

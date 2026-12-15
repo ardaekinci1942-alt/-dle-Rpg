@@ -16,7 +16,7 @@ from typing import Callable
 from palette import mat
 from pixel import (
     ART_SCALE, BANDS, INK_WEIGHT, Canvas, Ramp, RGBA, Shaded, hex_to_rgba, mix, ramp, shift,
-    stamp, texture, contact_shadow, transform,
+    seed_of, stamp, texture, contact_shadow, transform,
 )
 
 SIZE = 96
@@ -1000,7 +1000,7 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     # Shoulder blade, where the foreleg meets the chest.
     s.sphere(MID_X + 8 * k, body_y + 2 * k, 6 * k, 7 * k, Ramp(shift(fur.base, 0.07)))
     if spec.tex:
-        texture(c, spec.tex, fur, seed=hash(spec.key) & 255, density=0.8)
+        texture(c, spec.tex, fur, seed=seed_of(spec.key) & 255, density=0.8)
     f.add(c)
 
     if spec.spikes:

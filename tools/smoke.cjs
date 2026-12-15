@@ -422,6 +422,55 @@ async function clearModals(page, max = 40) {
   else if (skyPainted < 120) fail(`the sky is not drawn (sampled brightness ${skyPainted})`);
   else pass('the backdrop is painted, not a cached blank');
 
+  // -- the stage delivers the resolution it was given ----------------------
+  // The art pipeline renders at four device pixels per logical unit and ships
+  // half of them, so every silhouette arrives anti-aliased. The stage then
+  // cached each layer at *logical* size and let the canvas transform blow it
+  // up by the device ratio with nearest neighbour, which throws all of that
+  // away at the last step - hills came back as staircases. Measured rather
+  // than asserted: at a high-contrast edge a resolved image has a pixel of an
+  // in-between colour, and a nearest upscale has none, ever.
+  const edges = await page.evaluate(() => {
+    const c = document.querySelector('#stage');
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    const y0 = Math.round(c.height * 0.34);
+    const y1 = Math.round(c.height * 0.66);
+    const img = ctx.getImageData(0, y0, c.width, y1 - y0).data;
+    const w = c.width;
+    const luma = (i) => 0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2];
+    let found = 0;
+    let soft = 0;
+    for (let y = 0; y < y1 - y0; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        const i = (y * w + x) * 4;
+        const a = luma(i - 4);
+        const b = luma(i + 4);
+        if (Math.abs(b - a) < 26) continue;
+        found++;
+        // the pixel between them: strictly inside the step, by a clear margin
+        const m = luma(i);
+        const lo = Math.min(a, b) + Math.abs(b - a) * 0.12;
+        const hi = Math.max(a, b) - Math.abs(b - a) * 0.12;
+        if (m > lo && m < hi) soft++;
+        x += 2;
+      }
+    }
+    return { found, soft, dpr: window.devicePixelRatio || 1 };
+  });
+  if (!edges || edges.found < 40) {
+    fail(`not enough contrast in the backdrop to measure edges (${edges ? edges.found : 0})`);
+  } else {
+    const ratio = edges.soft / edges.found;
+    if (ratio < 0.3) {
+      fail(`the stage is upscaling with nearest neighbour: only ${(ratio * 100).toFixed(0)}% `
+        + `of ${edges.found} backdrop edges are anti-aliased`);
+    } else {
+      pass(`the stage keeps the art's resolution (${(ratio * 100).toFixed(0)}% of `
+        + `${edges.found} backdrop edges anti-aliased)`);
+    }
+  }
+
   // -- the speed control does not bury the screen --------------------------
   // At a thousand times speed the hero crosses a zone every few seconds. Every
   // crossing is due a chapter card, and the screen once ended up permanently

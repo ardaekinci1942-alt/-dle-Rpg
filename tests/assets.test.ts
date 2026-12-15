@@ -8,7 +8,7 @@
  * id the game references has a texture behind it.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -134,6 +134,28 @@ describe('animation contract', () => {
     expect(anim.clips.map((c) => c.name)).toEqual(CLIPS.map((c) => c.name));
     expect(anim.clips.map((c) => c.frames)).toEqual(CLIPS.map((c) => c.frames));
     expect(anim.clips.map((c) => c.fps)).toEqual(CLIPS.map((c) => c.fps));
+  });
+
+  it('the art pipeline draws from a stable seed, never Python\'s hash()', () => {
+    // `hash("meadows")` is a different number in every Python process, so
+    // every `random.Random(hash(...))` in the pipeline laid a zone's props,
+    // clouds and litter out afresh on each run and reseeded every creature's
+    // coat. The art was never reproducible, and because all 176 files moved
+    // on every run, no diff of public/assets has ever shown what a change
+    // actually did. `seed_of` is crc32 and stable; this fails if anything
+    // reaches for the built-in again.
+    const tools = join(__dirname, '..', 'tools', 'art');
+    for (const file of readdirSync(tools).filter((f) => f.endsWith('.py'))) {
+      // Prose is allowed to name it; code is not. Docstrings and comments
+      // come out first, and this file's own rule is explained in both.
+      const body = readFileSync(join(tools, file), 'utf8')
+        .replace(/"""[\s\S]*?"""/g, '')
+        .split('\n')
+        .filter((line) => !line.trimStart().startsWith('#'))
+        .join('\n');
+      expect(body, `${file} seeds randomness from Python's per-process hash()`)
+        .not.toMatch(/[^_\w]hash\(/);
+    }
   });
 
   it('every character sheet is wide enough to hold every frame', async () => {

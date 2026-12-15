@@ -193,7 +193,42 @@ def ensure(path: Path) -> Path:
     return path
 
 
-def main() -> int:
+#: What `--only` understands, besides the key of any single enemy.
+SECTIONS = ("enemies", "hero", "icons", "zones", "ui")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Renders every asset, or with `--only`, some of them.
+
+    A full run is about an hour, and most changes touch one corner of the
+    pipeline: there is no reason to repaint seventy creature sheets to change
+    a tree. `--only` takes section names and bare enemy keys, e.g.
+    `--only zones,hero` or `--only road_bandit,goblin_raider`.
+
+    The manifest is written in full either way - it is built from the data,
+    not from the files on disk - so a partial run still leaves a consistent
+    `manifest.json`. What a partial run must not do is pass for a whole one,
+    so it prints what it skipped.
+    """
+    argv = sys.argv[1:] if argv is None else argv
+    only: set[str] = set()
+    for i, a in enumerate(argv):
+        if a == "--only" and i + 1 < len(argv):
+            only = {t.strip() for t in argv[i + 1].split(",") if t.strip()}
+        elif a.startswith("--only="):
+            only = {t.strip() for t in a.split("=", 1)[1].split(",") if t.strip()}
+    keys = {s.key for group in BESTIARY.values() for s in group}
+    unknown = only - set(SECTIONS) - keys
+    if unknown:
+        print(f"unknown --only target(s): {', '.join(sorted(unknown))}")
+        print(f"sections: {', '.join(SECTIONS)}; or any enemy key")
+        return 2
+
+    def wanted(section: str, key: str | None = None) -> bool:
+        if not only:
+            return True
+        return section in only or (key is not None and key in only)
+
     manifest: dict[str, object] = {"enemies": [], "icons": [], "zones": [], "hero": {}}
 
     sprites = ensure(OUT / "sprites")
@@ -219,10 +254,12 @@ def main() -> int:
     count = 0
     for zone, specs in BESTIARY.items():
         for spec in specs:
-            render_strip(spec).save(str(sprites / f"{spec.key}.png"))
+            if wanted("enemies", spec.key):
+                render_strip(spec).save(str(sprites / f"{spec.key}.png"))
+                count += 1
             manifest["enemies"].append({"id": spec.key, "zone": zone, "boss": spec.boss})
-            count += 1
-    print(f"  {count} enemy sheets ({FRAME_COUNT} frames each)")
+    if count:
+        print(f"  {count} enemy sheets ({FRAME_COUNT} frames each)")
 
     # -- hero -------------------------------------------------------------
     def strip(paint) -> Canvas:
@@ -236,45 +273,55 @@ def main() -> int:
                 index += 1
         return out
 
-    for tier in HERO_TIERS:
-        strip(lambda pose, t=tier: paint_hero(t, pose)).save(str(sprites / f"hero_{tier.key}.png"))
-    for w in HERO_WEAPONS:
-        art = WEAPON_ART[w]
-        strip(lambda pose, a=art: hero_weapon(a, "steel", "gold", pose)).save(
-            str(sprites / f"weapon_{w}.png"))
+    if wanted("hero"):
+        for tier in HERO_TIERS:
+            strip(lambda pose, t=tier: paint_hero(t, pose)).save(
+                str(sprites / f"hero_{tier.key}.png"))
+        for w in HERO_WEAPONS:
+            art = WEAPON_ART[w]
+            strip(lambda pose, a=art: hero_weapon(a, "steel", "gold", pose)).save(
+                str(sprites / f"weapon_{w}.png"))
+        print(f"  {len(HERO_TIERS)} hero tiers + {len(HERO_WEAPONS)} weapon overlays")
     manifest["hero"] = {
         "tiers": [t.key for t in HERO_TIERS],
         "weapons": HERO_WEAPONS,
     }
-    print(f"  {len(HERO_TIERS)} hero tiers + {len(HERO_WEAPONS)} weapon overlays")
 
     # -- icons ------------------------------------------------------------
     for key, fn in ICONS.items():
-        fn().save(str(icons_dir / f"{key}.png"))
+        if wanted("icons"):
+            fn().save(str(icons_dir / f"{key}.png"))
         manifest["icons"].append(key)
-    print(f"  {len(ICONS)} item icons")
+    if wanted("icons"):
+        print(f"  {len(ICONS)} item icons")
 
     # -- scenery ----------------------------------------------------------
     for zone in ZONE_SKIES:
-        scenery.make_sky(zone).save(str(zones_dir / f"{zone}_sky.png"))
-        scenery.make_far(zone).save(str(zones_dir / f"{zone}_far.png"))
-        scenery.make_mid(zone).save(str(zones_dir / f"{zone}_mid.png"))
-        scenery.make_ground(zone).save(str(zones_dir / f"{zone}_ground.png"))
-        scenery.make_frame(zone).save(str(zones_dir / f"{zone}_frame.png"))
+        if wanted("zones"):
+            scenery.make_sky(zone).save(str(zones_dir / f"{zone}_sky.png"))
+            scenery.make_far(zone).save(str(zones_dir / f"{zone}_far.png"))
+            scenery.make_mid(zone).save(str(zones_dir / f"{zone}_mid.png"))
+            scenery.make_ground(zone).save(str(zones_dir / f"{zone}_ground.png"))
+            scenery.make_frame(zone).save(str(zones_dir / f"{zone}_frame.png"))
         manifest["zones"].append(zone)
-    print(f"  {len(ZONE_SKIES)} zone backdrops (4 parallax bands each)")
+    if wanted("zones"):
+        print(f"  {len(ZONE_SKIES)} zone backdrops (4 parallax bands each)")
 
     # -- ui ---------------------------------------------------------------
-    emblem = scenery.make_emblem()
-    emblem.save(str(ui_dir / "emblem.png"))
-    emblem.save(str(ROOT / "public" / "icon-512.png"), scale=6)
-    emblem.save(str(ROOT / "public" / "icon-192.png"), scale=2)
-    print("  emblem + app icons")
+    if wanted("ui"):
+        emblem = scenery.make_emblem()
+        emblem.save(str(ui_dir / "emblem.png"))
+        emblem.save(str(ROOT / "public" / "icon-512.png"), scale=6)
+        emblem.save(str(ROOT / "public" / "icon-192.png"), scale=2)
+        print("  emblem + app icons")
 
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
     total = sum(len(list(d.glob("*.png"))) for d in (sprites, icons_dir, zones_dir, ui_dir))
-    print(f"\nWrote {total} PNGs to {OUT.relative_to(ROOT)}")
+    if only:
+        print(f"\nPARTIAL RUN: only {', '.join(sorted(only))} was repainted; "
+              f"everything else on disk is from an earlier run.")
+    print(f"\n{total} PNGs in {OUT.relative_to(ROOT)}")
     return 0
 
 

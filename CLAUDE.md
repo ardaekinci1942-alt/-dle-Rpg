@@ -294,6 +294,19 @@ what separates a character from the backdrop now that the ink line is a
 hairline. The rim is gated on the lambert term: given a floor it puts a cold
 edge on the shadow side of everything, which reads as fog rather than light.
 
+**The pipeline is reproducible, and partial.** Randomness in `tools/art`
+comes from `seed_of`, which is crc32. Python randomises `hash()` for strings
+per process, so every `random.Random(hash(zone))` laid a zone's props, clouds,
+stars and litter out afresh on each run and reseeded every creature's coat:
+the art was never the same twice, and because all 176 files moved on every
+run, no diff of `public/assets` could show what a change had actually done.
+`tests/assets.test.ts` fails if anything reaches for the built-in again. With
+that settled, `npm run art -- --only zones,hero` repaints one part - sections
+or bare enemy keys - instead of spending an hour on seventy creature sheets to
+change a tree. A partial run still writes the whole manifest, which is built
+from the data rather than from the files, and says in its output that it was
+partial.
+
 **The scenery is lit by the renderer the cast is lit by.** Props in the near
 band go through `Shaded` - lambert, specular, rim, sampled along a material
 ramp - not flat fills with an inner shadow and a rim applied afterwards. That
