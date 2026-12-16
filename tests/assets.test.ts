@@ -18,6 +18,7 @@ import { ZONES } from '../src/data/zones';
 import { TALENTS } from '../src/data/skills';
 import { ASCENSION_BONUSES } from '../src/game/character';
 import { CLIPS, FRAME_COUNT, FRAME_SIZE } from '../src/render/anim';
+import { readPalettePng } from './png';
 
 const ASSETS = join(__dirname, '..', 'public', 'assets');
 const MANIFEST = join(ASSETS, 'manifest.json');
@@ -171,4 +172,37 @@ describe('animation contract', () => {
       expect(height, `${path} is the wrong height`).toBe(FRAME_SIZE);
     }
   });
+});
+
+describe('a backdrop gradient keeps its levels', () => {
+  // The meadows sky went into the quantiser with 112 levels down its gradient
+  // and came out of it with six, which is five hard steps across the widest
+  // surface in the game. Nothing caught it: the file was the right size, the
+  // right dimensions, and carried a full 255-entry palette - the entries were
+  // simply all spent on the clouds. The only way to see it is to look at the
+  // pixels, so this reads them.
+  const SKY_MIN = 40;
+  const GROUND_MIN = 24;
+
+  const levels = (file: string): number => {
+    const im = readPalettePng(join(ASSETS, 'zones', file));
+    expect(im, `${file} is not an 8-bit palette PNG`).not.toBeNull();
+    // The clearest column wins: clouds and props sit over some of them, and
+    // the gradient is global so any clear column carries all of it.
+    let best = 0;
+    for (const x of [1, 5, 11, 97, 313]) {
+      if (x >= im!.width) continue;
+      const seen = new Set<string>();
+      for (let y = 0; y < im!.height; y++) seen.add(im!.at(x, y));
+      best = Math.max(best, seen.size);
+    }
+    return best;
+  };
+
+  for (const zone of ZONES) {
+    it(`${zone.id} keeps a smooth sky and ground`, () => {
+      expect(levels(`${zone.id}_sky.png`)).toBeGreaterThanOrEqual(SKY_MIN);
+      expect(levels(`${zone.id}_ground.png`)).toBeGreaterThanOrEqual(GROUND_MIN);
+    });
+  }
 });
