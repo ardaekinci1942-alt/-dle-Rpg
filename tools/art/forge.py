@@ -219,6 +219,7 @@ class Spec:
     aura: str = ""
     spikes: int = 0
     eyes: int = 2
+    build: str = "canine"
     boss: bool = False
     tex: str = ""          # material pattern for the main body
 
@@ -227,8 +228,14 @@ class Spec:
 # shared detail passes
 # --------------------------------------------------------------------------
 def _eyes(c: Canvas, cx: float, cy: float, spread: float, color: RGBA, count: int = 2) -> None:
-    """Glowing eyes with a dark socket and a hot core - the single cheapest
-    detail that makes a creature look alive rather than modelled."""
+    """Eyes drawn in marks that survive to the screen.
+
+    One logical pixel is one pixel on a phone at ART_SCALE, so an eye built
+    from a 3x3 block of `set` calls - which is what this was - lands as a
+    speck, and seventy creatures stared blankly because of it. The hero's
+    face was rebuilt out of ellipses for the same reason; this is that lesson
+    applied to everything else. A socket to sit in, an almond wider than it
+    is tall, a hot core, and a catchlight on the side the key light is on."""
     if count <= 0:
         return
     if count == 1:
@@ -243,17 +250,35 @@ def _eyes(c: Canvas, cx: float, cy: float, spread: float, color: RGBA, count: in
             a = math.tau * i / count - 0.4
             spots.append((cx + math.cos(a) * spread * 1.25, cy + math.sin(a) * spread * 0.8))
 
-    dark = hex_to_rgba("#100a1c")
-    hot = mix(color, (255, 255, 255, 255), 0.55)
+    # The socket has to contrast with the eye, not merely be dark. Almost
+    # every eye here glows, so a near-black ring sets it off - but the green
+    # slime's eye is darker than the ring, so it vanished into it and read as
+    # two shut lids. It is also the first thing a new player ever fights.
+    luma = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+    bright = luma >= 110
+    dark = hex_to_rgba("#100a1c") if bright else mix(color, (255, 255, 255, 255), 0.80)
+    lid = hex_to_rgba("#100a1c")
+    hot = mix(color, (255, 255, 255, 255), 0.55) if bright else shift(color, -0.28)
+    spark = mix(color, (255, 255, 255, 255), 0.88 if bright else 0.70)
+    # Sized off the spread the caller asked for, so every archetype keeps its
+    # proportions, but never below the two logical pixels it takes to read as
+    # a shape rather than a speck. Crowded faces get smaller eyes so four of
+    # them do not merge into a band.
+    f = 0.58 if count <= 2 else (0.46 if count == 3 else 0.32)
+    r = max(1.5, spread * f)
     for x, y in spots:
-        x, y = int(round(x)), int(round(y))
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                c.set(x + dx, y + dy, dark)
-        c.set(x, y, color)
-        c.set(x, y - 1, mix(color, dark, 0.3))
-        c.set(x + 1, y, mix(color, dark, 0.3))
-        c.set(x, y, hot)
+        # An almond, not a marble. A circle with a dot in it is a goggle; what
+        # says "eye" is a shape wider than it is tall with a lid cutting the
+        # top of it, and the lid is also what gives a face an expression at a
+        # size where there is no room for one.
+        c.ellipse(x, y, r * 1.34, r * 0.92, dark)
+        c.ellipse(x, y + r * 0.08, r * 1.06, r * 0.58, color)
+        c.ellipse(x + r * 0.14, y + r * 0.10, r * 0.44, r * 0.40, hot)
+        c.ellipse(x - r * 0.40, y - r * 0.18, r * 0.22, r * 0.19, spark)
+        # The lid rides above the eye, not across it. Drawn through the iris
+        # it closes the eye instead of framing it, and seventy creatures
+        # looked half asleep.
+        c.line(x - r * 1.10, y - r * 0.80, x + r * 1.00, y - r * 0.96, lid, weight=1.2)
 
 
 def _horn_pair(c: Canvas, s: Shaded, cx: float, cy: float, spread: float,
@@ -315,12 +340,29 @@ def _spine_row(c: Canvas, s: Shaded, x0: float, y0: float, x1: float, y1: float,
 
 
 def _cloth_folds(c: Canvas, x: int, y: int, w: int, h: int, m: Ramp, count: int = 3) -> None:
-    """Vertical fold lines, so a robe reads as fabric instead of a cone."""
+    """Folds that hang, so a robe reads as fabric instead of corrugated board.
+
+    Equally spaced full-height verticals of equal strength are a comb: the
+    eye reads repetition, which is the one thing cloth never does. Real folds
+    are gathered where the garment is held and fan out to the hem, they start
+    below the gather rather than at it, and no two are the same depth.
+    """
+    cx = x + w * 0.5
     for i in range(count):
-        fx = x + int(w * (i + 1) / (count + 1))
-        for yy in range(y, y + h):
-            c.blend(fx, yy, m.deep, 0.42)
-            c.blend(fx + 1, yy, m.light, 0.28)
+        t = (i + 0.5) / count - 0.5                 # -0.5 .. 0.5 across the hem
+        x0 = cx + t * w * 0.42                      # gathered at the waist
+        x1 = cx + t * w * 0.96                      # fanned at the hem
+        # A fixed, repeatable wobble: depth and start vary per fold so the
+        # set reads as cloth rather than as a ruler.
+        var = ((i * 7919) % 11) / 10.0
+        y0 = y + h * (0.10 + 0.16 * var)
+        strength = 0.26 + 0.2 * var
+        c.line(x0, y0, x1, y + h, m.deep, weight=1.3)
+        c.line(x0 + 1.2, y0, x1 + 1.4, y + h, m.light, weight=1.0)
+        for yy in range(int(y0), int(y + h)):
+            u = (yy - y0) / max(1.0, y + h - y0)
+            fx = x0 + (x1 - x0) * u
+            c.blend(fx, yy, m.deep, strength)
 
 
 # --------------------------------------------------------------------------
@@ -341,13 +383,31 @@ def paint_weapon(c: Canvas, s: Shaded, kind: str, hx: float, hy: float,
                 (hx + 9 * k, hy - 3 * k), (hx - 7 * k, hy + 2 * k)], acc, normal=(-0.2, -0.5, 0.85))
         s.blade(hx + 3 * k, hy - 4 * k, hx + 25 * k, hy - 32 * k, 9.5 * k, m, taper=0.5)
     elif kind == "axe":
-        s.capsule(hx - 5 * k, hy + 10 * k, hx + 8 * k, hy - 22 * k, 5.5 * k, 4.2 * k, wood)
-        s.slab([(hx + 4 * k, hy - 12 * k), (hx + 22 * k, hy - 21 * k),
-                (hx + 24 * k, hy - 4 * k), (hx + 6 * k, hy - 2 * k)], m, normal=(0.3, -0.35, 0.88))
-        s.slab([(hx + 4 * k, hy - 12 * k), (hx + 11 * k, hy - 14 * k),
-                (hx + 12 * k, hy - 4 * k), (hx + 6 * k, hy - 2 * k)], Ramp(shift(m.base, -0.22)),
+        # A bit arcs, and it sits at the top of the haft. Four straight points
+        # halfway down the shaft gave a grey trapezoid beside a stick - two
+        # objects, neither of them an axe. The cutting edge sweeps between a
+        # horn at each end, which is the whole silhouette.
+        s.capsule(hx - 5 * k, hy + 10 * k, hx + 8 * k, hy - 20 * k, 5.5 * k, 4.2 * k, wood)
+        # A wedge with a horn at each end, not a half-disc: swept as a true
+        # arc the bit came out a rounded paddle and the thing read as a
+        # shovel. It is narrow where it meets the haft, flares to the cutting
+        # edge, and the edge bulges only slightly between the two horns.
+        ax = hx + 5.5 * k
+        top, bot = hy - 24 * k, hy - 5 * k
+        # Taller than it is deep. At seventeen units out and fourteen tall the
+        # bit was wider than the edge was long, which is a paddle - the one
+        # proportion that separates an axe from a shovel.
+        mid = (top + bot) * 0.5
+        s.slab([(ax, top + 3 * k), (ax + 5 * k, top), (ax + 10 * k, top + 2.5 * k),
+                (ax + 11.5 * k, mid), (ax + 10 * k, bot - 2.5 * k),
+                (ax + 4.5 * k, bot), (ax, bot - 3 * k)],
+               m, normal=(0.3, -0.35, 0.88))
+        s.slab([(ax, top + 3 * k), (ax + 5 * k, top + 1.6 * k),
+                (ax + 5.5 * k, bot - 1.6 * k), (ax, bot - 3 * k)],
+               Ramp(shift(m.base, -0.24)),
                normal=(0.1, -0.2, 0.97), edge_light=False)
-        s.capsule(hx + 5 * k, hy - 13 * k, hx + 5 * k, hy - 1 * k, 4.0 * k, 4.0 * k, acc)
+        s.capsule(ax - 0.5 * k, top + 3.5 * k, ax - 0.5 * k, bot - 3.5 * k,
+                  4.2 * k, 4.2 * k, acc)
     elif kind == "mace":
         s.capsule(hx - 4 * k, hy + 9 * k, hx + 6 * k, hy - 15 * k, 5.2 * k, 4.4 * k, wood)
         cx, cy = hx + 8 * k, hy - 21 * k
@@ -453,25 +513,35 @@ def _cowl(c, s, cm, head_cy: float, k: float, drop: float) -> None:
     sheet of cloth: the eye reads a flat silhouette with a black oval on it
     rather than a head set back inside a hood.
     """
-    s.sphere(MID_X, head_cy - 1, 12 * k, 12 * k, cm)
-    s.slab([(MID_X - 12 * k, head_cy), (MID_X + 12 * k, head_cy),
-            (MID_X + 15 * k, head_cy + drop * k), (MID_X - 15 * k, head_cy + (drop - 1) * k)],
+    s.sphere(MID_X, head_cy - 1, 10.4 * k, 11 * k, cm)
+    s.slab([(MID_X - 10.4 * k, head_cy), (MID_X + 10.4 * k, head_cy),
+            (MID_X + 11.4 * k, head_cy + drop * k), (MID_X - 11.4 * k, head_cy + (drop - 1) * k)],
            cm, normal=(-0.2, 0.1, 0.97))
-    # Not pure black. A hole that dark is read as a gap in the sprite rather
-    # than as a face in shadow; a very dark version of the garment's own
-    # colour keeps it part of the figure, and a lit rim says the cowl has a
-    # thickness the face is set back behind.
-    inside = mix(shift(cm.base, -0.78), hex_to_rgba("#0c0818"), 0.55)
-    rim = shift(cm.base, 0.26)
-    for yy in range(int(head_cy - 6 * k), int(head_cy + 9 * k)):
-        for xx in range(int(MID_X - 2), int(MID_X + 13 * k)):
+    # The face is in shadow, not cut out of the sprite. Setting a flat near
+    # black over the opening - which is what this did - paints a hole: no
+    # form, no light, and at a distance the figure reads as a cone with a
+    # bite taken out of it. Darkening what is already there keeps the head's
+    # own shading underneath, so a brow, a cheek and a jaw still turn in the
+    # dark, and the opening is an upright oval because a face is taller than
+    # it is wide. The lit rim goes on the upper left arc only - a thickness
+    # catches the key light on the side the key light is on, and ringing the
+    # whole opening is what made it read as a porthole.
+    inside = mix(shift(cm.base, -0.8), hex_to_rgba("#0b0714"), 0.82)
+    rim = shift(cm.base, 0.34)
+    rx, ry = 4.4 * k, 5.4 * k
+    ox, oy = MID_X + 2.2, head_cy + 1
+    for yy in range(int(oy - ry * 1.5), int(oy + ry * 1.5) + 1):
+        for xx in range(int(ox - rx * 1.5), int(ox + rx * 1.5) + 1):
             if not c.get(xx, yy)[3]:
                 continue
-            d = (xx - MID_X - 3) ** 2 / (6 * k) ** 2 + (yy - head_cy - 1) ** 2 / (6 * k) ** 2
+            d = (xx - ox) ** 2 / rx ** 2 + (yy - oy) ** 2 / ry ** 2
             if d < 1:
-                c.set(xx, yy, inside)
-            elif d < 1.5:
-                c.set(xx, yy, rim)
+                # Deepest at the top of the opening, where the cowl overhangs,
+                # easing toward the chin so the jaw stays part of the figure.
+                t = 0.97 - 0.22 * max(0.0, (yy - oy) / ry)
+                c.blend(xx, yy, inside, t)
+            elif d < 1.42 and (xx - ox) + (yy - oy) < 0:
+                c.blend(xx, yy, rim, 0.85)
 
 
 def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
@@ -581,7 +651,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
         s.slab([(MID_X, shoulder_y - 4), (MID_X + 11, shoulder_y - 1),
                 (MID_X + 9, waist_y - 1), (MID_X, waist_y - 1)],
                metal, normal=(0.35, -0.35, 0.87))
-        texture(c, "metal", metal, density=0.45)
+        texture(c, "metal", metal, seed=seed_of(tier.key, "plate") & 255, density=0.45)
         f.add(c)
         c, s = f.part()
         for i in range(2):
@@ -710,7 +780,7 @@ def paint_hero(tier: HeroTier, pose: Pose = REST) -> Canvas:
         s.slab([(MID_X - 9, head_cy - 1), (MID_X + 11, head_cy - 1),
                 (MID_X + 10, head_cy + 8), (MID_X - 8, head_cy + 7)],
                metal, normal=(0.1, 0.25, 0.96))
-        texture(c, "metal", metal, density=0.5)
+        texture(c, "metal", metal, seed=seed_of(tier.key, "helm") & 255, density=0.5)
         for xx in range(MID_X + 1, MID_X + 11):
             for yy in range(head_cy - 2, head_cy + 1):
                 if c.get(xx, yy)[3]:
@@ -774,33 +844,50 @@ def hero_weapon(kind: str, metal_name: str = "steel", accent_name: str = "gold",
 # --------------------------------------------------------------------------
 def _biped_base(f: Forge, spec: Spec, skin: Ramp, k: float,
                 shoulder_y: float, waist_y: float, hip_y: float, foot_y: float,
-                pose: Pose = REST) -> None:
+                pose: Pose = REST, sleeve: Ramp | None = None,
+                leg: Ramp | None = None, boot: Ramp | None = None) -> None:
     """Legs and the far arm - shared by every two-legged archetype.
 
     Both have joints. A limb drawn as one capsule from shoulder to hand, or
     hip to floor, is a stick: it has no elbow and no knee, so it cannot carry
     a pose and reads as a doll's peg however well it is lit.
+
+    The far arm hangs clear of the torso. Tucked at six units from the centre
+    it was inside a torso eleven units wide, so every humanoid in the game
+    was drawn with two arms and showed one - which reads as a limb missing
+    rather than as a limb behind, because a body with nothing on its far side
+    has no depth to be behind.
     """
     back = Ramp(shift(skin.base, -0.24))
-    shoulder = (MID_X - 6 * k, shoulder_y + 2)
-    hand = swing(shoulder, (MID_X - 11 * k, waist_y), pose.back_arm)
-    elbow = swing(shoulder, (MID_X - 10 * k, (shoulder_y + waist_y) * 0.5), pose.back_arm)
+    back_sleeve = Ramp(shift((sleeve or skin).base, -0.22))
+    shoulder = (MID_X - 10.5 * k, shoulder_y + 2)
+    hand = swing(shoulder, (MID_X - 14 * k, waist_y), pose.back_arm)
+    elbow = swing(shoulder, (MID_X - 13 * k, (shoulder_y + waist_y) * 0.5), pose.back_arm)
     c, s = f.part()
-    s.capsule(shoulder[0], shoulder[1], elbow[0], elbow[1], 9.5 * k, 8 * k, back)
-    s.sphere(elbow[0], elbow[1], 4 * k, 4 * k, back)
-    s.capsule(elbow[0], elbow[1], hand[0], hand[1], 8 * k, 6.5 * k, back)
+    s.capsule(shoulder[0], shoulder[1], elbow[0], elbow[1], 9.5 * k, 8 * k,
+              back_sleeve if sleeve else back)
+    s.sphere(elbow[0], elbow[1], 4 * k, 4 * k, back_sleeve if sleeve else back)
+    # The cuff runs most of the forearm, so what clears the body is a sleeve
+    # with a hand at the end of it rather than a bare limb the colour of the
+    # garment it is hanging beside.
+    cuff = (elbow[0] + (hand[0] - elbow[0]) * 0.62, elbow[1] + (hand[1] - elbow[1]) * 0.62)
+    s.capsule(elbow[0], elbow[1], cuff[0], cuff[1], 8 * k, 7 * k,
+              back_sleeve if sleeve else back)
+    s.capsule(cuff[0], cuff[1], hand[0], hand[1], 6.6 * k, 5.8 * k, back)
+    s.sphere(hand[0], hand[1] + 0.6 * k, 3.6 * k, 3.4 * k, back)
     f.add(c)
 
     c, s = f.part()
-    boot = Ramp(shift(skin.base, -0.2))
+    thigh = leg or skin
+    shoe = boot or Ramp(shift(skin.base, -0.2))
     for off, angle in ((-6, pose.back_leg), (5, pose.front_leg)):
         hip = (MID_X + off * k * 0.6, hip_y)
         foot = swing(hip, (MID_X + off * k, foot_y - 3), angle)
         knee = swing(hip, (MID_X + off * k * 0.85, (hip_y + foot_y) * 0.52), angle)
-        s.capsule(hip[0], hip[1], knee[0], knee[1], 12.5 * k, 10 * k, skin)
-        s.sphere(knee[0], knee[1], 5 * k, 5 * k, skin)
-        s.capsule(knee[0], knee[1], foot[0], foot[1], 9.5 * k, 8 * k, skin)
-        s.sphere(foot[0] + 1, foot[1] + 2, 6 * k, 3.6 * k, boot)
+        s.capsule(hip[0], hip[1], knee[0], knee[1], 12.5 * k, 10 * k, thigh)
+        s.sphere(knee[0], knee[1], 5 * k, 5 * k, thigh)
+        s.capsule(knee[0], knee[1], foot[0], foot[1], 9.5 * k, 8 * k, thigh)
+        s.sphere(foot[0] + 1, foot[1] + 2, 6 * k, 3.6 * k, shoe)
     f.add(c)
 
 
@@ -810,6 +897,19 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     skin, cloth, accent = mat(spec.skin), mat(spec.cloth), mat(spec.accent)
     metal = mat(spec.metal)
     armored = spec.metal != "none"
+    # Separated values, the lesson the hero learned first. Dressing a figure
+    # in one material puts the garment, the belt and the legs at the same
+    # brightness as the skin a shade off it, and sixteen enemies came out as
+    # a single tan mass with a weapon on it. Hue barely registers at this
+    # size; what the eye reads is the step from one value to the next.
+    # Shifting one base darker is not separation - it is the same garment
+    # twice, and the goblin came out in a brown bodysuit. Temperature is what
+    # the eye reads: a warm tunic over cool legs, which is the recipe the
+    # hero already proved, with the creature's own cloth mixed in so each
+    # one still looks like itself.
+    hood_m = Ramp(mix(shift(cloth.base, -0.38), hex_to_rgba("#2b3048"), 0.48))
+    trouser = Ramp(mix(mat("trouser").base, cloth.base, 0.26))
+    boot_m = Ramp(mix(mat("boot").base, cloth.base, 0.2))
 
     shoulder_y, waist_y, hip_y = 42 * k + 6, 58 * k + 4, 62 * k + 4
     foot_y = BASE_Y - 3
@@ -821,7 +921,8 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
         _wing_pair(c, s, MID_X, shoulder_y + 2 - pose.flap * 4, 30 * k, spec.wings, wm, accent)
         f.add(c, seam=False)
 
-    _biped_base(f, spec, skin, k, shoulder_y, waist_y, hip_y, foot_y, pose)
+    _biped_base(f, spec, skin, k, shoulder_y, waist_y, hip_y, foot_y, pose,
+                sleeve=cloth, leg=skin if spec.hood else trouser, boot=boot_m)
 
     # robe or trousers
     c, s = f.part()
@@ -846,7 +947,18 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
         s.capsule(MID_X - 9 * k, waist_y - 1, MID_X + 9 * k, waist_y - 1,
                   6 * k, 5 * k, Ramp(shift(cloth.base, -0.26)))
     else:
-        s.capsule(MID_X, shoulder_y, MID_X - 1, hip_y, 23 * k, 16 * k, cloth)
+        # A torso tapers. One capsule of constant width from the shoulders to
+        # the hips is a bib: it has no waist, so the figure reads as a board
+        # with a head on it whatever colour the board is.
+        s.capsule(MID_X - 10 * k, shoulder_y + 1, MID_X + 10 * k, shoulder_y + 1,
+                  13 * k, 12 * k, cloth)                                    # shoulders
+        s.slab([(MID_X - 11.5 * k, shoulder_y + 1), (MID_X + 11.5 * k, shoulder_y + 1),
+                (MID_X + 8.5 * k, waist_y), (MID_X - 8.5 * k, waist_y)],
+               cloth, normal=(-0.3, -0.25, 0.92))                           # chest to waist
+        s.capsule(MID_X, waist_y - 1, MID_X, hip_y + 1, 17 * k, 16 * k, trouser)
+        s.capsule(MID_X - 9 * k, waist_y - 1, MID_X + 9 * k, waist_y - 1,
+                  5.5 * k, 4.5 * k, boot_m)                                 # belt
+        s.sphere(MID_X + 1, waist_y - 1, 2.6 * k, 2.2 * k, accent)          # buckle
     f.add(c)
 
     if armored:
@@ -855,7 +967,7 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
                 (MID_X, waist_y), (MID_X - 9 * k, waist_y)], metal, normal=(-0.5, -0.35, 0.79))
         s.slab([(MID_X, shoulder_y - 3), (MID_X + 11 * k, shoulder_y),
                 (MID_X + 9 * k, waist_y), (MID_X, waist_y)], metal, normal=(0.35, -0.35, 0.87))
-        texture(c, "metal", metal, density=0.45)
+        texture(c, "metal", metal, seed=seed_of(spec.key) & 255, density=0.45)
         f.add(c)
         c, s = f.part()
         for side in (-1, 1):
@@ -866,8 +978,14 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     # front arm + weapon hand
     front_shoulder = (MID_X + 7 * k, shoulder_y + 2)
     hand = swing(front_shoulder, (MID_X + 18.0 * k, waist_y - 8 * k), pose.front_arm)
+    elbow = swing(front_shoulder, (MID_X + 13.0 * k, waist_y - 10 * k), pose.front_arm)
     c, s = f.part()
-    s.capsule(front_shoulder[0], front_shoulder[1], hand[0], hand[1], 11 * k, 7 * k, skin)
+    # The near arm had no elbow either - the one thing _biped_base was written
+    # to stop. A sleeve over the upper half puts the garment on the arm that
+    # is nearest the camera, which is where the eye looks first.
+    s.capsule(front_shoulder[0], front_shoulder[1], elbow[0], elbow[1], 11 * k, 8.5 * k, cloth)
+    s.sphere(elbow[0], elbow[1], 4.3 * k, 4.3 * k, skin)
+    s.capsule(elbow[0], elbow[1], hand[0], hand[1], 8.5 * k, 6.5 * k, skin)
     f.add(c)
 
     # head
@@ -880,13 +998,19 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
 
     if spec.hood:
         c, s = f.part()
-        _cowl(c, s, cloth, head_cy, k, 15)
+        _cowl(c, s, hood_m, head_cy, k, 8)
         f.add(c)
         c, _ = f.part()
         # The only feature in the dark, so they have to carry the face: bright,
         # and with a halo so they read as lit rather than painted on.
-        _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
-              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.45), spec.eyes)
+        # Inside the opening, not across the face. The eyes are drawn on
+        # their own part and composited over the cowl, so nothing clips them:
+        # at the spread this used they were half again as wide as the hole
+        # they were meant to be looking out of, and the figure read as a
+        # snout. Saturated rather than washed toward white - the glow is what
+        # carries an eye in the dark, and a pale one has nothing left to glow.
+        _eyes(c, MID_X + 2.2, head_cy + 0.6, 2.2 * k,
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.2), spec.eyes)
         c.glow(hex_to_rgba(spec.eye), radius=2, strength=0.5)
         f.add(c, seam=False)
     else:
@@ -896,7 +1020,7 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
         s.capsule(MID_X - 8 * k, head_cy - 4 * k, MID_X - 9 * k, head_cy + 8 * k, 8 * k, 6 * k, hair)
         f.add(c)
         c, _ = f.part()
-        _eyes(c, MID_X + 5 * k, head_cy, 3.4 * k, hex_to_rgba(spec.eye), spec.eyes)
+        _eyes(c, MID_X + 3.5 * k, head_cy, 2.6 * k, hex_to_rgba(spec.eye), spec.eyes)
         f.add(c, seam=False)
 
     if spec.horns:
@@ -946,21 +1070,47 @@ def _quad_leg(s, hip: tuple[float, float], foot_y: float, knee_dx: float,
     return foot
 
 
+# A rat, a boar, a wolf, a toad, a serpent, a yeti and a horse were all drawn
+# as the same dog: the painter's only per-creature knobs were colour, scale and
+# which tail to hang off the back. Proportion is what names an animal - how far
+# the body is off the ground, how long the snout is, what the ears do - so the
+# bestiary names a build and the painter reads the numbers off it.
+#                  len   leg   snout  ear      neck
+BEAST_BUILDS: dict[str, tuple[float, float, float, str, float]] = {
+    "canine":     (1.00, 1.00, 1.00, "point", 1.00),
+    "rodent":     (0.92, 0.70, 1.34, "round", 0.78),
+    "boar":       (1.08, 0.64, 0.78, "small", 0.70),
+    "jackal":     (0.96, 1.14, 1.14, "tall",  1.06),
+    "saurian":    (1.18, 0.72, 1.12, "small", 0.86),
+    "squat":      (1.02, 0.50, 0.66, "none",  0.58),
+    "serpent":    (1.36, 0.44, 1.06, "none",  1.12),
+    "bear":       (1.04, 0.84, 0.76, "round", 0.78),
+    "equine":     (1.10, 1.26, 1.26, "tall",  1.32),
+}
+
+
 def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     f = Forge()
     k = spec.scale
     fur = mat(spec.skin)
-    body_y = BASE_Y - 26 * k
+    length, leg, snout, ear, neck = BEAST_BUILDS.get(spec.build, BEAST_BUILDS["canine"])
+    body_y = BASE_Y - 26 * k * leg
     foot_y = BASE_Y - 2
 
     if spec.tail:
         c, s = f.part()
-        px, py = MID_X - 17 * k, body_y - 3
+        px, py = MID_X - 17 * k * length, body_y - 3
+        # A tail that marches straight back is a pipe. Weight pulls it down
+        # along its length, and how fast it falls is most of what separates a
+        # rat's whip from a wolf's brush.
+        fall = {"whip": 3.4, "bushy": 2.2, "spade": 2.8}.get(spec.tail, 2.2)
+        arc = {"whip": 1.6, "bushy": 3.2, "spade": 1.0}.get(spec.tail, 2.4)
         for i in range(7):
             t = i / 6
             nx = px - 4.2 * k
-            ny = py - math.sin(t * 2.4 + pose.sway * 1.1) * 4 * k
-            w = (10 if spec.tail == "bushy" else 7) * k * (1 - t * 0.55)
+            ny = (py + fall * k * t * 1.1
+                  - math.sin(t * 2.4 + pose.sway * 1.1) * arc * k)
+            w = (10 if spec.tail == "bushy" else 6) * k * (1 - t * 0.55)
             s.capsule(px, py, nx, ny, w, w * 0.85, Ramp(shift(fur.base, -0.14)))
             px, py = nx, ny
         if spec.tail == "spade":
@@ -990,9 +1140,9 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     # thing on the animal. A single ellipse the length of the body is a
     # sausage, and no amount of shading rescues it.
     c, s = f.part()
-    s.sphere(MID_X - 12 * k, body_y - 1 * k, 13.5 * k, 12 * k, fur)       # haunch
-    s.sphere(MID_X - 1 * k, body_y + 1 * k, 15 * k, 10 * k, fur)          # ribs
-    s.sphere(MID_X + 9 * k, body_y - 1 * k, 12 * k, 11.5 * k, fur)        # chest
+    s.sphere(MID_X - 12 * k * length, body_y - 1 * k, 13.5 * k * length, 12 * k, fur)
+    s.sphere(MID_X - 1 * k * length, body_y + 1 * k, 15 * k * length, 10 * k, fur)
+    s.sphere(MID_X + 9 * k * length, body_y - 1 * k, 12 * k, 11.5 * k, fur)
     # The belly catches no light, and that line is what separates the near
     # legs from the body they hang off.
     s.capsule(MID_X - 12 * k, body_y + 9 * k, MID_X + 9 * k, body_y + 8 * k,
@@ -1019,20 +1169,39 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
 
     # neck + head
     c, s = f.part()
-    hx, hy = MID_X + 19 * k + pose.head * 0.8, body_y - 9 * k + pose.head
+    hx = MID_X + (13 + 6 * neck) * k * length + pose.head * 0.8
+    hy = body_y - 9 * k * neck + pose.head
     # A neck tapers: thick where it leaves the shoulders, narrow at the skull.
-    s.capsule(MID_X + 10 * k, body_y - 2 * k, hx - 3 * k, hy + 3 * k, 14 * k, 9 * k, fur)
+    s.capsule(MID_X + 10 * k * length, body_y - 2 * k, hx - 3 * k, hy + 3 * k,
+              14 * k, 9 * k, fur)
     s.sphere(hx - 1 * k, hy, 10 * k, 9 * k, fur)                       # skull
     s.sphere(hx - 2 * k, hy - 4 * k, 8.5 * k, 5 * k,
              Ramp(shift(fur.base, 0.09)))                              # brow
-    s.capsule(hx + 4 * k, hy + 2 * k, hx + 9 * k, hy + 3 * k, 6 * k, 5 * k,
-              Ramp(shift(fur.base, 0.06)))                             # muzzle
-    s.sphere(hx + 10 * k, hy + 3 * k, 2.6 * k, 2.2 * k,
+    # The snout is the single mark that names the animal: long and fine on a
+    # rodent, blunt on a boar, gone on a toad.
+    mz = snout
+    # A muzzle drawn a hair lighter than the skull is the same mass: the step
+    # has to be big enough to survive the downsample or the animal has a face
+    # like a thumb.
+    s.capsule(hx + 4 * k, hy + 2 * k, hx + (4 + 5 * mz) * k, hy + 3 * k,
+              6 * k, 4.4 * k * (1.1 - 0.3 * mz),
+              Ramp(shift(fur.base, 0.18)))                             # muzzle
+    s.sphere(hx + (5 + 5 * mz) * k, hy + 3 * k, 2.6 * k, 2.2 * k,
              Ramp(shift(fur.base, -0.42)))                             # nose
-    s.capsule(hx + 4 * k, hy + 5.6 * k, hx + 8 * k, hy + 6 * k, 4 * k, 2.6 * k,
-              Ramp(shift(fur.base, -0.22)))                            # jaw
-    for off in (-4, 2):
-        s.cone(hx + off * k, hy - 6 * k, 6 * k, 9 * k, fur)            # ears
+    s.capsule(hx + 4 * k, hy + 5.6 * k, hx + (3 + 5 * mz) * k, hy + 6 * k,
+              4 * k, 2.6 * k, Ramp(shift(fur.base, -0.22)))            # jaw
+    if ear == "round":
+        for off in (-5, 2):
+            s.sphere(hx + off * k, hy - 7 * k, 5.2 * k, 5.0 * k, fur)
+    elif ear == "tall":
+        for off in (-4, 2):
+            s.cone(hx + off * k, hy - 7 * k, 5 * k, 13 * k, fur)
+    elif ear == "small":
+        for off in (-4, 2):
+            s.cone(hx + off * k, hy - 5 * k, 4.6 * k, 5 * k, fur)
+    elif ear == "point":
+        for off in (-4, 2):
+            s.cone(hx + off * k, hy - 6 * k, 6 * k, 9 * k, fur)
     f.add(c)
 
     if spec.horns:
@@ -1041,12 +1210,23 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
         f.add(c)
 
     c, _ = f.part()
-    _eyes(c, hx + 3 * k, hy - 1, 4 * k, hex_to_rgba(spec.eye), spec.eyes)
-    # fangs
-    for off in (4, 8):
-        for yy in range(int(hy + 5 * k), int(hy + 8 * k)):
-            c.set(int(hx + off * k), yy, hex_to_rgba("#f2ecdc"))
+    _eyes(c, hx + 1.5 * k, hy - 1, 3 * k, hex_to_rgba(spec.eye), spec.eyes)
     f.add(c, seam=False)
+
+    # Fangs, as shapes. Drawn as a column of single `set` calls they were one
+    # logical pixel wide - which is one pixel on a phone, so every animal in
+    # the game bared two scratches.
+    c, s = f.part()
+    ivory = ramp("#efe6d2")
+    # A mouth line first - a fang with no mouth behind it is a tusk, which is
+    # how five of these came out looking like walruses.
+    jaw_x = hx + (3 + 5 * snout) * k
+    c.line(hx + 3 * k, hy + 5.4 * k, jaw_x, hy + 6.0 * k,
+           mix(fur.base, hex_to_rgba("#140d16"), 0.62), weight=1.4)
+    for off in (3.6, 6.2):
+        s.cone(hx + off * k * (0.6 + 0.4 * snout), hy + 5.8 * k,
+               1.9 * k, 2.8 * k, ivory, direction=1.0)
+    f.add(c)
 
     return f.finish(glow=mat(spec.aura).base if spec.aura else None, shadow=k * 1.1, pose=pose)
 
@@ -1073,7 +1253,7 @@ def paint_arachnid(spec: Spec, pose: Pose = REST) -> Canvas:
 
     c, s = f.part()
     s.sphere(MID_X - 9 * k, cy - 3 * k, 14 * k, 12 * k, shell)     # abdomen
-    texture(c, "scale", shell, seed=3, density=0.6)
+    texture(c, "scale", shell, seed=seed_of(spec.key) & 255, density=0.6)
     f.add(c)
 
     c, s = f.part()
@@ -1155,7 +1335,7 @@ def paint_flyer(spec: Spec, pose: Pose = REST) -> Canvas:
     s.sphere(MID_X, cy + 2 * k, 9.5 * k, 11 * k, skin)
     s.sphere(MID_X + 1, cy + 11 * k, 6.5 * k, 6 * k, skin)
     if spec.tex:
-        texture(c, spec.tex, skin, seed=5, density=0.7)
+        texture(c, spec.tex, skin, seed=seed_of(spec.key) & 255, density=0.7)
     f.add(c)
 
     c, s = f.part()
@@ -1190,11 +1370,19 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     foot_y = BASE_Y - 3
     head_cy = shoulder_y - 13 * k
 
-    back_shoulder = (MID_X - 6 * k, shoulder_y + 2)
-    back_hand = swing(back_shoulder, (MID_X - 12 * k, waist_y), pose.back_arm)
+    # Out from under the ribs, and with an elbow. Both arms here were single
+    # capsules tucked inside the body - the same two faults the humanoid had,
+    # left in place because this archetype paints its own limbs.
+    back = Ramp(shift(bone.base, -0.22))
+    back_shoulder = (MID_X - 9 * k, shoulder_y + 2)
+    back_hand = swing(back_shoulder, (MID_X - 14 * k, waist_y), pose.back_arm)
+    back_elbow = swing(back_shoulder, (MID_X - 13 * k, (shoulder_y + waist_y) * 0.5),
+                       pose.back_arm)
     c, s = f.part()
-    s.capsule(back_shoulder[0], back_shoulder[1], back_hand[0], back_hand[1], 6 * k, 4.5 * k,
-              Ramp(shift(bone.base, -0.22)))
+    s.capsule(back_shoulder[0], back_shoulder[1], back_elbow[0], back_elbow[1],
+              6 * k, 5 * k, back)
+    s.sphere(back_elbow[0], back_elbow[1], 2.8 * k, 2.8 * k, back)
+    s.capsule(back_elbow[0], back_elbow[1], back_hand[0], back_hand[1], 5 * k, 4 * k, back)
     f.add(c)
 
     c, s = f.part()
@@ -1227,18 +1415,27 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     # ribcage: a spine with paired ribs, not a solid barrel
     c, s = f.part()
     s.capsule(MID_X, shoulder_y - 2, MID_X, waist_y, 8 * k, 6 * k, bone)
+    gap = Ramp(shift(bone.base, -0.44))
     for i in range(4):
         yy = shoulder_y + 1 + i * 4 * k
         w = (11 - i) * k
         for side in (-1, 1):
+            # The shadow the rib above casts into the hollow below it. Without
+            # it the ribs are bone drawn on bone: four pale bars that read as
+            # bandaging rather than as a ribcage with gaps in it.
+            s.capsule(MID_X, yy + 2.6 * k, MID_X + side * w, yy + 4.8 * k,
+                      3.6 * k, 2.2 * k, gap)
             s.capsule(MID_X, yy, MID_X + side * w, yy + 2 * k, 4.2 * k, 2.6 * k, bone)
     s.capsule(MID_X - 10 * k, shoulder_y - 2, MID_X + 10 * k, shoulder_y - 2, 5 * k, 5 * k, bone)
     f.add(c)
 
     front_shoulder = (MID_X + 6 * k, shoulder_y + 1)
     hand = swing(front_shoulder, (MID_X + 18 * k, waist_y - 9 * k), pose.front_arm)
+    elbow = swing(front_shoulder, (MID_X + 13 * k, waist_y - 11 * k), pose.front_arm)
     c, s = f.part()
-    s.capsule(front_shoulder[0], front_shoulder[1], hand[0], hand[1], 6.5 * k, 4.5 * k, bone)
+    s.capsule(front_shoulder[0], front_shoulder[1], elbow[0], elbow[1], 6.5 * k, 5 * k, bone)
+    s.sphere(elbow[0], elbow[1], 3 * k, 3 * k, bone)
+    s.capsule(elbow[0], elbow[1], hand[0], hand[1], 5.4 * k, 4.2 * k, bone)
     f.add(c)
 
     # skull
@@ -1266,13 +1463,19 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     if spec.hood:
         c, s = f.part()
         cm = cloth or mat("shadow")
-        _cowl(c, s, cm, head_cy, k, 14)
+        _cowl(c, s, cm, head_cy, k, 9)
         f.add(c)
         c, _ = f.part()
         # The only feature in the dark, so they have to carry the face: bright,
         # and with a halo so they read as lit rather than painted on.
-        _eyes(c, MID_X + 4, head_cy + 1, 3.8 * k,
-              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.45), spec.eyes)
+        # Inside the opening, not across the face. The eyes are drawn on
+        # their own part and composited over the cowl, so nothing clips them:
+        # at the spread this used they were half again as wide as the hole
+        # they were meant to be looking out of, and the figure read as a
+        # snout. Saturated rather than washed toward white - the glow is what
+        # carries an eye in the dark, and a pale one has nothing left to glow.
+        _eyes(c, MID_X + 2.2, head_cy + 0.6, 2.2 * k,
+              mix(hex_to_rgba(spec.eye), (255, 255, 255, 255), 0.2), spec.eyes)
         c.glow(hex_to_rgba(spec.eye), radius=2, strength=0.5)
         f.add(c, seam=False)
 
@@ -1316,7 +1519,7 @@ def paint_elemental(spec: Spec, pose: Pose = REST) -> Canvas:
     s.slab([(MID_X, cy - 20 * k), (MID_X + 11 * k, cy - 5 * k), (MID_X + 8 * k, cy + 14 * k),
             (MID_X - 8 * k, cy + 14 * k), (MID_X - 11 * k, cy - 5 * k)],
            core, normal=(-0.3, -0.35, 0.89))
-    texture(c, "energy", core, density=0.9)
+    texture(c, "energy", core, seed=seed_of(spec.key) & 255, density=0.9)
     f.add(c)
 
     c, s = f.part()
@@ -1384,7 +1587,8 @@ def paint_construct(spec: Spec, pose: Pose = REST) -> Canvas:
     for side in (-1, 1):
         s.sphere(MID_X + side * 15 * k, cy - 7 * k, 8 * k, 7 * k,
                  Ramp(shift(metal.base, 0.05)))                           # shoulders
-    texture(c, "stone" if spec.metal == "stone" else "metal", metal, seed=7, density=0.7)
+    texture(c, "stone" if spec.metal == "stone" else "metal", metal,
+            seed=seed_of(spec.key) & 255, density=0.7)
     f.add(c)
 
     c, s = f.part()
@@ -1412,10 +1616,18 @@ def paint_aberration(spec: Spec, pose: Pose = REST) -> Canvas:
     flesh = mat(spec.skin)
     cy = BASE_Y - 34 * k
 
+    # Seven of these shared one silhouette: the same round head on the same
+    # seven arms, differing only in colour and in how many eyes were painted
+    # on. Both numbers come off the creature's own key now, so the roster of
+    # a zone is a roster rather than a palette swap.
+    rs = seed_of(spec.key)
+    arms = 6 + rs % 4
+    squash = 0.82 + ((rs >> 3) % 7) * 0.06
+
     c, s = f.part()
     dark = Ramp(shift(flesh.base, -0.18))
-    for i in range(7):
-        t = i / 6
+    for i in range(arms):
+        t = i / max(1, arms - 1)
         # Each tentacle lags the one before it, so the wave travels.
         a = math.pi * (0.12 + 0.76 * t) + pose.sway * 0.18 * math.sin(t * 3.1)
         x, y = MID_X, cy + 10 * k
@@ -1430,23 +1642,33 @@ def paint_aberration(spec: Spec, pose: Pose = REST) -> Canvas:
     f.add(c)
 
     c, s = f.part()
-    s.sphere(MID_X, cy, 19 * k, 17 * k, flesh)
-    texture(c, "scale", flesh, seed=11, density=0.5)
+    s.sphere(MID_X, cy, 19 * k, 17 * k * squash, flesh)
+    texture(c, "scale", flesh, seed=seed_of(spec.key) & 255, density=0.5)
     f.add(c)
 
-    c, _ = f.part()
+    c, s = f.part()
     maw = hex_to_rgba("#170a1c")
-    for yy in range(int(cy + 4 * k), int(cy + 12 * k)):
-        for xx in range(int(MID_X - 9 * k), int(MID_X + 9 * k)):
+    # A cavity, not a sticker. Flat black *set* over the body is a hole cut in
+    # the sprite; darkening what is there leaves the head's own form turning
+    # at the lips, and it eases toward the lower one so the mouth has a floor.
+    for yy in range(int(cy + 3 * k), int(cy + 13 * k)):
+        for xx in range(int(MID_X - 10 * k), int(MID_X + 10 * k)):
             dx = (xx - MID_X) / (9 * k)
             dy = (yy - cy - 8 * k) / (4.5 * k)
             if dx * dx + dy * dy <= 1:
-                c.set(xx, yy, maw)
+                c.blend(xx, yy, maw, 0.96 - 0.26 * max(0.0, dy))
+    # Teeth, as tapered shapes of uneven length sitting on the lip. Drawn as
+    # columns of single `set` calls they were one logical pixel wide, so the
+    # downsample smeared fourteen of them into an even grey comb - the most
+    # prominent feature on the creature read as a barcode.
+    ivory = ramp("#efe6d8")
     for i in range(7):
-        x = MID_X - 7 * k + i * 2.3 * k
-        for j in range(3):
-            c.set(int(x), int(cy + 4 * k + j), hex_to_rgba("#efe6d8"))
-            c.set(int(x), int(cy + 11 * k - j), hex_to_rgba("#efe6d8"))
+        x = MID_X - 6.6 * k + i * 2.2 * k
+        dx = (x - MID_X) / (9 * k)
+        half = 4.5 * k * math.sqrt(max(0.0, 1.0 - dx * dx))
+        h = (1.7 + 1.1 * ((i * 7) % 3)) * k
+        s.cone(x, cy + 8 * k - half, 2.0 * k, min(h, half * 0.85), ivory, direction=1.0)
+        s.cone(x + 1.0 * k, cy + 8 * k + half, 1.8 * k, min(h * 0.85, half * 0.7), ivory)
     f.add(c, seam=False)
 
     c, _ = f.part()
@@ -1492,7 +1714,7 @@ def paint_dragon(spec: Spec, pose: Pose = REST) -> Canvas:
 
     c, s = f.part()
     s.sphere(MID_X - 3 * k, body_y + 2 * k, 21 * k, 14 * k, hide)
-    texture(c, "scale", hide, seed=13, density=0.75)
+    texture(c, "scale", hide, seed=seed_of(spec.key) & 255, density=0.75)
     f.add(c)
 
     c, s = f.part()

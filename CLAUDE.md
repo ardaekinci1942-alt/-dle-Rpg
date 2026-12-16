@@ -36,7 +36,7 @@ for every panel around it. Python + Pillow for the art pipeline. Vitest for
 tests.
 
 ```
-tools/art/       art pipeline (pixel.py, creatures.py, icons.py, scenery.py)
+tools/art/       art pipeline (pixel.py, forge.py, icons.py, scenery.py)
 public/assets/   generated PNGs + manifest.json (regenerate, do not hand-edit)
 src/core/        rng, formatting, storage, event bus
 src/data/        item bases/affixes, enemies, zones, talents, stat vocabulary
@@ -330,6 +330,14 @@ columns and blends the boundary pixel by the fractional height. Stepped per
 `ART_SCALE` - and a skyline is the longest edge in the frame, so it is the one
 place a stair cannot be missed.
 
+**Anything laid over lit art darkens it; it does not draw over it.** The
+contact shadow learned this; the cloud underside had to learn it twice. `rect`
+*writes*, so a "soft" bar of rows is still a bar, and it struck straight
+through the lobes it was meant to ground. The underside is now found from the
+cloud's own alpha - which means drawing the bank into a canvas of its own,
+because on the sky every pixel is already opaque and there is no way to tell
+cloud from sky there.
+
 **A contact shadow multiplies; it does not write.** `shadow_blob` *sets* a
 translucent black, which is right under a character on a transparent canvas
 and punches a hole straight through an opaque band. Anything grounding a prop
@@ -347,6 +355,32 @@ one to one. Caches are dropped when that ratio changes.
 last `POINT` of it closes to nothing. Without that the edge stopped at
 whatever width the taper had reached and every sword, dagger and spear in the
 game ended in a flat chisel.
+
+**Everything dresses in separated values, not only the hero.** The lesson was
+learned on the player and left unapplied to the other seventy: `paint_humanoid`
+put the hood, the chest, the skirt and the sleeves in one `cloth`, with skin a
+shade off it, so sixteen enemies were a single tan mass with a weapon on them.
+Shifting one base darker does not fix it either - that is the same garment
+twice, and it put the goblin in a brown bodysuit. Temperature is what reads: a
+warm tunic over cool legs, the creature's own cloth mixed in so each still
+looks like itself.
+
+**An eye is a mark, not a pixel.** `_eyes` drew a 3x3 block of `set` calls,
+which at `ART_SCALE` is a speck on a phone - the same mistake the hero's face
+was rebuilt to escape, still being made by all thirteen call sites that paint a
+creature's face. An almond wider than it is tall, a hot core, a catchlight on
+the key side, and a lid *above* the eye: drawn through it, the lid closes the
+eye, and seventy creatures looked half asleep. The eyes also have to fit the
+hole they look out of - inside a cowl they were half again as wide as the
+opening, which reads as a snout.
+
+**Proportion names an animal.** A rat, a boar, a wolf, a toad, a serpent, a
+yeti and a horse were all drawn by one painter whose only per-creature knobs
+were colour, scale and which tail to hang off the back - so they were all the
+same dog. `BEAST_BUILDS` carries the numbers that differ: how far the body
+rides off the ground, how long the snout and neck are, what the ears do. A
+tail needs the same treatment - marched straight back it is a pipe, and how
+fast it falls along its length is most of what separates a whip from a brush.
 
 **The hero dresses in separated values.** Tunic, trousers, boots and one
 bright metal, each its own material. Every tier used to wear `leather` for the
@@ -371,9 +405,20 @@ form and the eye reads that as light long before it reads the value.
 A procedural painter sets whole pixels, so without the downsample every
 silhouette is a staircase. The cost is four times the pixels while rendering
 and *nothing* in the shipped file: smoothing an edge turns a handful of tones
-into tens of thousands, so `save` quantises back to 255 colours - a mean error
-under one level per channel, invisible - and a sprite that was 67KB hard-edged
-lands at 41KB anti-aliased. Sharper art, lighter bundle.
+into tens of thousands, so `save` quantises back to 255 colours and a sprite
+that was 67KB hard-edged lands at 41KB anti-aliased. Sharper art, lighter
+bundle.
+
+**Which quantiser is not a detail.** FASTOCTREE subdivides the colour cube, so
+a long smooth ramp - which lives in one corner of that cube - collapses into a
+handful of cells however many colours are on offer. The meadows sky went in
+with 112 levels down its gradient and came out with six, and five hard steps
+across the widest surface in the game; on a sprite, where the error really is
+under a level per channel, nothing shows. MEDIANCUT splits by population and
+keeps all 112 for about seven kilobytes a band, but it cannot carry alpha - so
+`save` reads the alpha channel and uses it exactly where there is none to
+carry, which is the sky and the ground, which are exactly the bands that hold
+the gradients.
 
 **A swing is held, not played evenly.** `ClipDef.holds` gives each frame a
 multiple of the clip's base duration, and the animator walks a timeline built

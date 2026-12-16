@@ -414,11 +414,28 @@ class Canvas:
         # Palettised, because anti-aliasing is expensive in a way flat colour
         # was not: smoothing every edge turns a handful of tones into tens of
         # thousands, and the wolf went from 67KB to 239KB. Quantising it back
-        # to 255 costs a mean error under one level per channel - invisible -
-        # and lands at 41KB, which is smaller than the hard-edged sprite it
+        # to 255 lands at 41KB, which is smaller than the hard-edged sprite it
         # replaces. The whole bundle gets sharper art *and* gets lighter.
-        img.quantize(colors=255, method=Image.FASTOCTREE,
-                     dither=Image.Dither.NONE).save(path, optimize=True)
+        #
+        # Which quantiser, though, is not a detail. FASTOCTREE subdivides the
+        # colour cube, so a long smooth ramp - which lives in a single corner
+        # of that cube - collapses into a handful of cells however many
+        # colours are on offer: the meadows sky went in with 112 levels down
+        # its gradient and came out with six, and five hard steps across the
+        # widest surface in the game. MEDIANCUT splits by population instead
+        # and keeps all 112, for about seven kilobytes a band. It cannot
+        # carry alpha, so it is used where there is none to carry - the sky
+        # and the ground, which are exactly the bands that hold the gradients
+        # - and everything with a silhouette keeps the octree.
+        alpha = img.getchannel("A")
+        opaque = alpha.getextrema() == (255, 255)
+        if opaque:
+            q = img.convert("RGB").quantize(colors=255, method=Image.MEDIANCUT,
+                                            dither=Image.Dither.NONE)
+        else:
+            q = img.quantize(colors=255, method=Image.FASTOCTREE,
+                             dither=Image.Dither.NONE)
+        q.save(path, optimize=True)
 
     def trim_to(self, width: int, height: int) -> "Canvas":
         """Re-frames into a different logical size, keeping the device scale."""

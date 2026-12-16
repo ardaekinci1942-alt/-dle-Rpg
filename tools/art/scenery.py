@@ -116,15 +116,59 @@ def _cloud_bank(c: Canvas, cx: float, cy: float, w: float, h: float,
     # stickers, and it was the one thing left in the sky still drawn that way.
     # `span` keeps the sampling in the upper half of the ramp: a cloud has no
     # deep shadow in it, and the full ramp turns one into a grey boulder.
-    s = Shaded(c, ambient=0.34, span=(0.46, 0.99))
+    # Drawn into a canvas of its own, so the underside can be found from the
+    # cloud's own alpha. On the sky canvas every pixel is already opaque, so
+    # there is no way to tell cloud from sky there - which is how the last
+    # two attempts at an underside both ended up painting a bar.
+    x0, y0 = cx - w * 0.9, cy - h * 1.9
+    bw, bh = int(w * 1.8) + 4, int(h * 3.2) + 4
+    bank = Canvas(bw, bh, c.s)
+    s = Shaded(bank, ambient=0.34, span=(0.46, 0.99))
     cm = Ramp(mix(body, lit, 0.5))
     for lx, ly, lr in lobes:
-        s.sphere(lx, ly, lr * 1.25, lr, cm, squash=0.5)
-    # A soft underside, so the bank sits on a line instead of floating as
-    # blobs. Flat `body` across the lobes read as a bar struck through them
-    # once the lobes themselves were lit.
-    for i in range(int(max(1.0, h * 0.3))):
-        c.rect(cx - w * 0.55, cy + i, w * 1.1, 1, mix(body, lit, 0.3 - i * 0.1))
+        s.sphere(lx - x0, ly - y0, lr * 1.25, lr, cm, squash=0.5)
+
+    # The underside darkens the cloud that is there; it does not draw a shape
+    # across it. `rect` *writes*, so a "soft" bar of rows is still a bar, and
+    # it struck straight through the lit lobes - the same mistake a contact
+    # shadow makes when it sets instead of multiplying. Each column is shaded
+    # up from its own lowest cloud pixel, which is what makes the bottom of a
+    # bank read as one mass turning away from the light rather than as lobes.
+    shade = mix(body, hex_to_rgba("#6f7fa8"), 0.42)
+    depth = max(2.0, h * 0.75)
+    for xx in range(bank.lw):
+        low = -1
+        for yy in range(bank.lh - 1, -1, -1):
+            if bank.get(xx, yy)[3]:
+                low = yy
+                break
+        if low < 0:
+            continue
+        for yy in range(low, max(-1, int(low - depth)), -1):
+            if not bank.get(xx, yy)[3]:
+                continue
+            t = 1.0 - (low - yy) / depth
+            bank.blend(xx, yy, shade, 0.5 * t * t)
+    _paste(c, bank, int(x0 * c.s), int(y0 * c.s))
+
+
+def _paste(dst: Canvas, src: Canvas, ox: int, oy: int) -> None:
+    """Composite `src` at a device offset that may hang off any edge.
+
+    `Canvas.blit` hands the offset straight to PIL, which refuses a source
+    that does not fit inside the destination - and a cloud bank near the edge
+    of the sky never does.
+    """
+    im = src.img
+    cx0, cy0 = max(0, -ox), max(0, -oy)
+    cx1 = min(im.width, dst.w - ox)
+    cy1 = min(im.height, dst.h - oy)
+    if cx1 <= cx0 or cy1 <= cy0:
+        return
+    if (cx0, cy0, cx1, cy1) != (0, 0, im.width, im.height):
+        im = im.crop((cx0, cy0, cx1, cy1))
+    dst.img.alpha_composite(im, (ox + cx0, oy + cy0))
+    dst.px = dst.img.load()
 
 
 def make_sky(zone: str) -> Canvas:
