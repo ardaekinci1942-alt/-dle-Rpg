@@ -46,7 +46,7 @@ BESTIARY: dict[str, list[Spec]] = {
     ],
     "thornwood": [
         Spec("dire_wolf", "beast", skin="fur_grey", tail="bushy", eye="#8fd4ff",
-             scale=0.9, tex="fur"),
+             scale=0.9, tex="fur", build="wolf"),
         Spec("goblin_raider", "humanoid", skin="flesh_green", cloth="leather", metal="none",
              weapon="club", eye="#ffd45c", scale=0.82, tex="cloth"),
         Spec("thorn_sprite", "flyer", skin="flesh_green", wings="insect", accent="arcane",
@@ -107,7 +107,7 @@ BESTIARY: dict[str, list[Spec]] = {
     ],
     "frostpeak": [
         Spec("frost_wolf", "beast", skin="fur_white", tail="bushy", eye="#7fd4f0",
-             scale=0.92, tex="fur"),
+             scale=0.92, tex="fur", build="wolf"),
         Spec("ice_shard", "elemental", skin="frost", eye="#d8f6ff", scale=0.85),
         Spec("snow_yeti", "beast", skin="fur_white", horns=1, spikes=4, eye="#5fb4e8",
              scale=1.12, tex="fur", build="bear"),
@@ -175,7 +175,7 @@ BESTIARY: dict[str, list[Spec]] = {
         Spec("fallen_seraph", "humanoid", skin="flesh_pale", cloth="void", metal="gold",
              accent="gold", weapon="sword", wings="feather", eye="#fff0a8", scale=1.05),
         Spec("chaos_hound", "beast", skin="shadow", tail="spade", horns=1, spikes=6,
-             eye="#ff4d6d", scale=1.0, tex="scale"),
+             eye="#ff4d6d", scale=1.0, tex="scale", build="wolf"),
         Spec("star_devourer", "elemental", skin="void", eye="#ff9aff", scale=1.05),
         Spec("aether_sovereign", "dragon", skin="void", eye="#ff5ce0", aura="void",
              scale=1.08, boss=True),

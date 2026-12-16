@@ -363,7 +363,13 @@ shade off it, so sixteen enemies were a single tan mass with a weapon on them.
 Shifting one base darker does not fix it either - that is the same garment
 twice, and it put the goblin in a brown bodysuit. Temperature is what reads: a
 warm tunic over cool legs, the creature's own cloth mixed in so each still
-looks like itself.
+looks like itself. A robe is a garment and not a colour, so it needs the same
+treatment twice over: the hooded branch still painted the shoulders, the
+chest and the skirt with one `cloth` long after the rest was fixed, and since
+a bandit's cloth is leather and his skin is flesh - the same hue a shade
+apart - he stayed a single tan bag with a knife. The skirt is the biggest
+surface on a robed figure, so it takes the cool, darker value and the chest
+keeps the warm one.
 
 **An eye is a mark, not a pixel.** `_eyes` drew a 3x3 block of `set` calls,
 which at `ART_SCALE` is a speck on a phone - the same mistake the hero's face
@@ -378,9 +384,14 @@ opening, which reads as a snout.
 yeti and a horse were all drawn by one painter whose only per-creature knobs
 were colour, scale and which tail to hang off the back - so they were all the
 same dog. `BEAST_BUILDS` carries the numbers that differ: how far the body
-rides off the ground, how long the snout and neck are, what the ears do. A
-tail needs the same treatment - marched straight back it is a pipe, and how
-fast it falls along its length is most of what separates a whip from a brush.
+rides off the ground, how long the snout and neck are, what the ears do, and
+how big the head is. Head size is the one that separates a wolf from a cat -
+every other difference between them is a matter of degree, but a cat carries
+a small head on a long neck and a wolf carries a big blunt one low and
+forward. A tail needs the same treatment - marched straight back it is a
+pipe, how fast it falls along its length is most of what separates a whip
+from a brush, and its arc is *signed*: given a whip's positive arc, a wolf's
+tail curled up over its back, which is a cat again.
 
 **The hero dresses in separated values.** Tunic, trousers, boots and one
 bright metal, each its own material. Every tier used to wear `leather` for the
@@ -394,6 +405,32 @@ and `SUPERSAMPLE` two, one logical pixel is one pixel on a phone, so a face
 built from single-pixel `set` calls is two specks and a blur. Eyes are almonds
 with an iris and a catchlight, the brow is a weighted line, the nose is a
 shadow and not a shape.
+
+**A highlight says metal, so it belongs to the material.** `SPEC_STRENGTH`
+and `RIM_STRENGTH` were module globals, so every surface in the game was lit
+as the same semi-gloss plastic: a knight's steel took the identical highlight
+as his cloak, a wolf's coat was as wet as a slime, and a canopy of fifteen
+leaf clumps - each carrying its own hot specular and its own rim - read as a
+bag of balloons however the clumps were arranged. The fault was never the
+arrangement. `Ramp` now carries `gloss`, `sharp` and `rim`, `FINISH` in
+`palette.py` gives each material its own, and a tight strong glint is
+polished metal where a broad weak one is skin and none at all is cloth,
+chalk, fur or foliage. Two things keep it honest: a derived shade goes
+through `Ramp.recolour`, because `Ramp(shift(fur.base, -0.14))` silently
+drops the finish and one patch of a matte coat comes out wet; and rim stays
+high nearly everywhere, because it is what separates a sprite from the
+backdrop now that the ink line is a hairline.
+
+**A canopy is one mass with a bumpy surface.** Not a pile of spheres. The
+crown's big form is shaded once, in full, and carries the light; the clumps
+on top of it are matte, rimless and `flat`, which keeps their silhouette and
+takes away the curvature that was making each one a ball - their value comes
+from *where they sit in the crown*, which is `bias`. The base form is also
+kept deliberately smaller than the clumps: drawn full size it is the largest
+thing in the crown, so it draws the outline as a smooth convex disc with
+every clump safely inside it, and a tree with a convex outline is a lollipop.
+Undersized, the clumps hang past its edge and the gaps between them are the
+notches that say foliage.
 
 **Shadows are cool and highlights are warm.** A material ramp that only
 changes brightness - the same hue darker and lighter - is what makes rendered

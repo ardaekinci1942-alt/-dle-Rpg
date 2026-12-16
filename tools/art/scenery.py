@@ -382,51 +382,82 @@ def _tree(s: Shaded, x: float, y: float, k: float, bark: Ramp, leaf: Ramp,
           rng: random.Random) -> None:
     """A trunk that tapers and forks, under a crown of lit clumps.
 
-    The crown is the part that matters. One ellipse of flat green is a
-    lollipop whatever you shade it with - what reads as foliage is a *ragged*
-    silhouette made of masses at different depths. The first attempt ringed
-    the crown with fourteen evenly spaced circles of one size and produced a
-    bunch of grapes; what works is masses of genuinely different sizes, half
-    of them buried in the ones in front, so the eye reads an edge it cannot
-    count.
+    The crown is the part that matters, and it took two tries. One ellipse of
+    flat green is a lollipop whatever you shade it with; ringing it with
+    fourteen evenly spaced circles of one size made a bunch of grapes. So the
+    masses were given genuinely different sizes and half-buried in each
+    other - and it was still a bag of balloons, because the fault was never
+    the arrangement. It was the *material*: every clump was drawn as a fully
+    shaded sphere, so each one carried its own hot specular, its own rim and
+    its own dark-to-light gradient, and fifteen of those read as fifteen
+    objects however they are stacked.
+
+    A canopy is one mass with a bumpy surface. So the big form is shaded
+    once, in full, and carries the light; the clumps on top of it are matte,
+    rimless and `flat`, which leaves them their silhouette and takes away the
+    curvature that was making each one a ball. Their value comes from where
+    they sit in the crown - sunward clumps lighter, the ones in the canopy's
+    own shade darker - and that is what the eye reads as a lit tree.
     """
     h = (38 + rng.uniform(0, 22)) * k
     lean = rng.uniform(-2.4, 2.4) * k
     spread = (15.0 + rng.uniform(0, 4.5)) * k
 
+    # Bark is wood, not a wet pipe: knock the highlight down but leave a rim
+    # so the trunk still separates from the foliage behind it.
+    bark_m = bark.finish(gloss=0.16, sharp=0.5, rim=0.55)
+    # The crown carries the light; the clumps on it do not light themselves.
+    crown_m = leaf.matte(rim=0.30)
+    clump_m = leaf.matte(rim=0.0)
+
     # trunk: wide at the root, narrow at the fork, leaning off true
-    s.capsule(x, y + 2 * k, x + lean * 0.4, y - h * 0.56, 10.5 * k, 6.6 * k, bark)
-    s.capsule(x + lean * 0.4, y - h * 0.56, x + lean, y - h * 0.88, 6.6 * k, 4.2 * k, bark)
+    s.capsule(x, y + 2 * k, x + lean * 0.4, y - h * 0.56, 10.5 * k, 6.6 * k, bark_m)
+    s.capsule(x + lean * 0.4, y - h * 0.56, x + lean, y - h * 0.88, 6.6 * k, 4.2 * k, bark_m)
     # two boughs into the crown, so the canopy is carried rather than balanced
     for side, reach in ((-1, 0.95), (1, 0.8)):
         s.capsule(x + lean * 0.7, y - h * (0.64 + 0.08 * reach),
                   x + lean + side * 12 * k * reach, y - h * (0.94 + 0.06 * reach),
-                  4.6 * k, 2.0 * k, bark)
+                  4.6 * k, 2.0 * k, bark_m)
 
     cx, cy = x + lean, y - h - 2 * k
-    # The shaded underside first, so everything after sits in front of it.
-    s.sphere(cx + 1.5 * k, cy + 7.5 * k, spread * 0.86, spread * 0.50, leaf,
-             bias=-0.20, squash=0.85)
-    # Big masses, asymmetric on purpose. Bias runs from the sunward clump
-    # down to the one in the canopy's own shade: a crown lit evenly is a ball.
-    masses = [(-0.46, 0.08, 0.60, 0.04), (0.42, 0.16, 0.54, -0.08),
-              (-0.05, -0.34, 0.63, 0.15), (-0.72, 0.36, 0.42, -0.02),
-              (0.70, 0.40, 0.38, -0.13), (0.14, 0.44, 0.48, -0.11),
-              (-0.34, -0.60, 0.34, 0.18)]
-    for ux, uy, ur, bias in masses:
-        j = rng.uniform(0.86, 1.14)
+
+    # The one shaded form, kept deliberately *smaller* than the clumps that
+    # go on it. Drawn full size it is the largest thing in the crown, so it
+    # is the thing that draws the silhouette - a smooth convex disc, with
+    # every clump safely inside it and contributing nothing to the outline.
+    # Undersized, the clumps hang past its edge and the gaps between them are
+    # the notches that say foliage.
+    s.sphere(cx + 0.6 * k, cy + 2.4 * k, spread * 0.80, spread * 0.64,
+             crown_m, bias=-0.04, squash=0.92)
+
+    def place(ux: float, uy: float, ur: float, flat: float, jitter: bool) -> None:
+        # Bias from position, not from a table: the key is upper left, so a
+        # clump up and to the left of centre is in the light and one down and
+        # to the right is in the crown's own shade. A canopy lit evenly is a
+        # ball; a canopy lit per clump is a bag of balloons.
+        j = rng.uniform(0.86, 1.14) if jitter else 1.0
+        # Leaves do not grow in circles. A clump squashed anywhere from a
+        # wide pad to a near-disc is what stops the eye counting them.
+        asp = rng.uniform(0.60, 1.02)
         s.sphere(cx + ux * spread, cy + uy * spread,
-                 ur * spread * j, ur * spread * 0.88 * j, leaf, bias=bias)
-    # Then the frill: a handful of smaller clumps half-buried in the rim,
-    # at sizes that vary enough that nobody counts them.
+                 ur * spread * j, ur * spread * asp * j,
+                 clump_m, bias=-(ux * 0.17 + uy * 0.26), flat=flat)
+
+    # Big masses, asymmetric on purpose, half-buried in one another.
+    for ux, uy, ur in ((-0.52, 0.04, 0.56), (0.50, 0.12, 0.50),
+                       (-0.08, -0.44, 0.56), (-0.78, 0.30, 0.38),
+                       (0.76, 0.34, 0.34), (0.14, 0.46, 0.44),
+                       (-0.38, -0.64, 0.31)):
+        place(ux, uy, ur, 0.70, True)
+
+    # Then the frill: smaller clumps half-buried in the rim, at sizes that
+    # vary enough that nobody counts them. Flatter still - out here they are
+    # pure silhouette, and any gradient on them reads as a separate berry.
     for _ in range(9):
         a = rng.uniform(0, math.tau)
         rr = rng.uniform(0.14, 0.30) * spread
         d = rng.uniform(0.72, 1.00)
-        px = cx + math.cos(a) * spread * d
-        py = cy + math.sin(a) * spread * 0.74 * d
-        lit = math.cos(a) < 0 and math.sin(a) < 0
-        s.sphere(px, py, rr, rr * 0.86, leaf, bias=0.14 if lit else -0.09)
+        place(math.cos(a) * d, math.sin(a) * 0.74 * d, rr / spread, 0.84, False)
 
 
 def _mushroom(s: Shaded, x: float, y: float, k: float, stalk: Ramp, cap: Ramp,
@@ -543,16 +574,23 @@ def make_mid(zone: str) -> Canvas:
     s = Shaded(layer)
     # Materials, all derived from the zone's own near colour so every zone
     # keeps its palette, with the trunk pulled toward a neutral bark brown.
-    leaf = Ramp(shift(m.base, 0.08))
-    bark = ramp("#6b4426")
-    stone = Ramp(mix(shift(m.base, -0.18), hex_to_rgba("#8e8d9c"), 0.55))
-    gem = Ramp(mix(m.base, hex_to_rgba("#9fe8ff"), 0.35))
-    stalk = Ramp(mix(shift(m.base, 0.30), hex_to_rgba("#e8e2d4"), 0.55))
+    # Finish per surface, not one gloss for the band. Leaves, bark, stone and
+    # a mushroom stalk are matte; the only thing out here that should catch
+    # the key is a gem, and that is exactly what makes it read as one.
+    leaf = Ramp(shift(m.base, 0.08)).matte(rim=0.55)
+    bark = ramp("#6b4426").finish(gloss=0.16, sharp=0.5, rim=0.6)
+    stone = Ramp(mix(shift(m.base, -0.18), hex_to_rgba("#8e8d9c"), 0.55)
+                 ).finish(gloss=0.08, sharp=0.45, rim=0.7)
+    gem = Ramp(mix(m.base, hex_to_rgba("#9fe8ff"), 0.35)
+               ).finish(gloss=1.35, sharp=1.3, rim=1.1)
+    stalk = Ramp(mix(shift(m.base, 0.30), hex_to_rgba("#e8e2d4"), 0.55)
+                 ).matte(rim=0.7)
     # The signature prop takes the zone's own accent, the same colour as the
     # small things scattered on the field below. Drawn in the foliage green
     # it was a second tree: a band whose landmark reads as more of the
     # background has no landmark in it.
-    cap = Ramp(mix(hex_to_rgba(GROUND_PROP[zone]), m.base, 0.22))
+    cap = Ramp(mix(hex_to_rgba(GROUND_PROP[zone]), m.base, 0.22)
+               ).finish(gloss=0.22, sharp=0.4, rim=0.85)
 
     # Laid down back to front, so the shorter pieces overlap the taller ones
     # and the band has depth rather than a single row of silhouettes. Few and
@@ -598,7 +636,7 @@ def make_mid(zone: str) -> Canvas:
     # is a clean mathematical curve - which reads as a cut edge however well
     # the things standing on it are drawn.
     fringe = Shaded(layer)
-    fm = Ramp(shift(m.base, -0.06))
+    fm = Ramp(shift(m.base, -0.06)).matte(rim=0.45)
     frng = random.Random(seed_of(zone, 'fringe') & 0xFFFF)
     for i in range(130):
         fx = frng.uniform(0, BAND_W)
@@ -644,7 +682,7 @@ def make_ground(zone: str) -> Canvas:
     rng = random.Random(seed_of(zone, 'ground') & 0xFFFF)
     turf = Canvas(BAND_W, GROUND_H, ART_SCALE)
     ts = Shaded(turf)
-    blade_m = Ramp(shift(m.base, -0.10))
+    blade_m = Ramp(shift(m.base, -0.10)).matte(rim=0.5)
     # Grass in clumps, not single scratches. A scratch one pixel wide survives
     # neither the downsample nor the eye; three blades fanning out of one root
     # read as a tuft at any size, and a field of tufts reads as grass.
@@ -671,9 +709,11 @@ def make_ground(zone: str) -> Canvas:
         "marsh": "toadstool", "cavern": "shard", "skyreach": "stone",
         "necropolis": "bone", "dreamveil": "shard",
     }[zone]
-    cap = ramp(GROUND_PROP[zone])
-    stalk = Ramp(mix(shift(m.base, 0.26), hex_to_rgba("#ddd6c4"), 0.5))
-    stone = Ramp(mix(shift(m.base, -0.14), hex_to_rgba("#8e8d9c"), 0.5))
+    cap = ramp(GROUND_PROP[zone]).finish(gloss=0.22, sharp=0.4, rim=0.85)
+    stalk = Ramp(mix(shift(m.base, 0.26), hex_to_rgba("#ddd6c4"), 0.5)
+                 ).matte(rim=0.7)
+    stone = Ramp(mix(shift(m.base, -0.14), hex_to_rgba("#8e8d9c"), 0.5)
+                 ).finish(gloss=0.08, sharp=0.45, rim=0.7)
     for i in range(7):
         x = i * (BAND_W / 7) + rng.randint(4, 30)
         y = rng.randrange(lip + 6, GROUND_H - 3)

@@ -65,9 +65,42 @@ LIGHT_TINT = (255, 236, 194, 255)
 
 @dataclass(frozen=True)
 class Ramp:
-    """A material: five stops from deep shadow to specular highlight."""
+    """A material: five stops from deep shadow to specular highlight, and the
+    surface finish they are lit with.
+
+    The finish used to be global, so every surface in the game was lit with
+    one gloss - and fifteen leaf clumps each carrying their own hot specular
+    and their own rim light read as a bag of balloons rather than a canopy.
+    Leaves are not glossy, cloth is not glossy, chalk is not glossy; a
+    highlight is what says *metal*, so it belongs to the material and not to
+    the renderer. `gloss` and `rim` scale the Blinn-Phong highlight and the
+    rim light, `sharp` scales the highlight's exponent - tight reads as metal,
+    loose as plastic. One is the old behaviour, so nothing that does not ask
+    changes.
+    """
 
     base: RGBA
+    gloss: float = 1.0
+    sharp: float = 1.0
+    rim: float = 1.0
+
+    def matte(self, rim: float = 0.34) -> "Ramp":
+        """No highlight and a damped rim: foliage, cloth, chalk, fur."""
+        return Ramp(self.base, gloss=0.0, sharp=self.sharp, rim=rim)
+
+    def finish(self, gloss: float = 1.0, sharp: float = 1.0,
+               rim: float = 1.0) -> "Ramp":
+        return Ramp(self.base, gloss=gloss, sharp=sharp, rim=rim)
+
+    def recolour(self, base: RGBA) -> "Ramp":
+        """The same surface in a different colour.
+
+        Painters derive shades constantly - a darker band of the same fur, a
+        lighter muzzle - and writing `Ramp(shift(fur.base, -0.14))` silently
+        drops the finish back to full gloss, so one patch of a matte coat
+        comes out wet. This keeps it.
+        """
+        return Ramp(base, gloss=self.gloss, sharp=self.sharp, rim=self.rim)
 
     @property
     def deep(self) -> RGBA:
@@ -870,8 +903,9 @@ class Shaded:
         # looking straight down the z axis.
         hx, hy, hz = self.half
         spec = nx * hx + ny * hy + nz * hz
-        if spec > 0.0:
-            out = mix(out, SPEC_COLOR, (spec ** SPEC_POWER) * SPEC_STRENGTH)
+        if spec > 0.0 and mat.gloss > 0.0:
+            out = mix(out, SPEC_COLOR,
+                      (spec ** (SPEC_POWER * mat.sharp)) * SPEC_STRENGTH * mat.gloss)
         # Rim: brightest where the surface is edge-on to the viewer, and only
         # on the side the key light can actually reach around to.
         facing = 1.0 - max(0.0, min(1.0, nz))
@@ -880,7 +914,7 @@ class Shaded:
             # floor here put a cold edge on the shadow side of everything,
             # which reads as fog rather than as light.
             rim = (facing ** RIM_POWER) * max(0.0, lam)
-            out = mix(out, RIM_COLOR, rim * RIM_STRENGTH)
+            out = mix(out, RIM_COLOR, rim * RIM_STRENGTH * mat.rim)
         return out
 
     def _lambert(self, nx: float, ny: float, nz: float) -> float:
@@ -889,8 +923,16 @@ class Shaded:
 
     # -- primitives --------------------------------------------------------
     def sphere(self, cx: float, cy: float, rx: float, ry: float, mat: Ramp,
-               bias: float = 0.0, squash: float = 1.0) -> None:
-        """A lit ellipsoid. `squash` flattens the implied depth for discs."""
+               bias: float = 0.0, squash: float = 1.0, flat: float = 0.0) -> None:
+        """A lit ellipsoid. `squash` flattens the implied depth for discs.
+
+        `flat` compresses the lambert term toward the middle of the ramp, so
+        the form keeps its silhouette and its normal but loses most of its
+        internal gradient. That is what turns a pile of individually
+        convincing spheres into the bumpy surface of one mass: a leaf clump
+        in the middle of a canopy takes its value from where it sits in the
+        crown, which is `bias`, not from its own little curvature.
+        """
         s = self.c.s
         for yy in range(int(math.floor((cy - ry) * s)), int(math.ceil((cy + ry) * s)) + 1):
             for xx in range(int(math.floor((cx - rx) * s)), int(math.ceil((cx + rx) * s)) + 1):
@@ -900,7 +942,10 @@ class Shaded:
                 if r2 > 1.0:
                     continue
                 nz = math.sqrt(max(0.0, 1.0 - r2)) * squash
-                self.c.setdev(xx, yy, self._tone(mat, self._lambert(nx, ny, nz), xx, yy, bias,
+                lam = self._lambert(nx, ny, nz)
+                if flat > 0.0:
+                    lam += (0.5 - lam) * flat
+                self.c.setdev(xx, yy, self._tone(mat, lam, xx, yy, bias,
                                                  n=(nx, ny, nz)))
 
     def capsule(self, x0: float, y0: float, x1: float, y1: float,

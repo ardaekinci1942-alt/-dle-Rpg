@@ -66,10 +66,53 @@ MATERIALS: dict[str, str] = {
 NO_MATERIAL = "none"
 
 
+#: Surface finish per material: (gloss, sharp, rim), multiplying the
+#: renderer's Blinn-Phong strength, its exponent and the rim light.
+#:
+#: The finish used to be one global setting, so every surface in the game was
+#: lit as the same semi-gloss plastic: a knight's steel and his cloak took the
+#: identical highlight, a wolf's coat was as wet as a slime, and fifteen leaf
+#: clumps each carrying their own hot specular made a canopy read as a bag of
+#: balloons. A highlight is what says *metal*. Tight and strong is polished
+#: metal, broad and weak is skin, none at all is cloth, chalk or fur - and the
+#: difference between those is most of what "material" means to the eye.
+#:
+#: Rim is left high nearly everywhere on purpose: it is what separates a
+#: sprite from the backdrop now that the ink line is a hairline.
+FINISH: dict[str, tuple[float, float, float]] = {
+    # polished metal: a tight, strong glint
+    "steel": (1.20, 1.25, 1.00), "iron": (0.95, 1.15, 1.00),
+    "bronze": (1.10, 1.10, 1.00), "gold": (1.30, 1.20, 1.00),
+    # worn organics: a broad, weak sheen
+    "leather": (0.30, 0.45, 0.90), "boot": (0.26, 0.45, 0.90),
+    "wood": (0.16, 0.50, 0.85),
+    # cloth has no highlight at all; this is the single biggest change
+    "cloth": (0.07, 0.35, 0.82), "tunic": (0.07, 0.35, 0.82),
+    "trouser": (0.07, 0.35, 0.82),
+    # skin: a wide, soft sheen, never a glint
+    "flesh": (0.24, 0.28, 0.95), "flesh_pale": (0.24, 0.28, 0.95),
+    "flesh_green": (0.30, 0.30, 0.95), "flesh_grey": (0.20, 0.28, 0.95),
+    # fur and chalk take none
+    "fur_brown": (0.0, 1.0, 0.80), "fur_grey": (0.0, 1.0, 0.80),
+    "fur_white": (0.0, 1.0, 0.80), "bone": (0.10, 0.40, 0.90),
+    "stone": (0.07, 0.45, 0.85),
+    # wet and glassy things, which is where a glint belongs
+    "slime": (1.35, 1.30, 1.05), "chitin": (0.90, 1.10, 1.00),
+    "obsidian": (1.25, 1.35, 1.00), "frost": (1.15, 1.25, 1.05),
+    # light itself: a highlight on a flame is meaningless, so they glow
+    # through the ramp instead of catching the key
+    "ember": (0.0, 1.0, 1.10), "arcane": (0.55, 0.9, 1.10),
+    "void": (0.35, 0.8, 1.10), "blood": (0.45, 0.7, 0.95),
+    "shadow": (0.0, 1.0, 0.75),
+}
+
+
 def mat(name: str) -> Ramp:
     if name == NO_MATERIAL:
         return ramp("#000000")
-    return ramp(MATERIALS[name])
+    r = ramp(MATERIALS[name])
+    f = FINISH.get(name)
+    return r if f is None else r.finish(*f)
 
 
 # -- zone atmospheres -----------------------------------------------------
