@@ -406,6 +406,19 @@ built from single-pixel `set` calls is two specks and a blur. Eyes are almonds
 with an iris and a catchlight, the brow is a weighted line, the nose is a
 shadow and not a shape.
 
+**A joint has to be bigger than the limb.** `_quad_leg` builds a knee from
+two capsules and a sphere, and it was displaced by a quarter of the limb's own
+width - so the joint sat entirely inside the leg and four animals stood on
+four straight columns. The bend is therefore expressed as a *multiple of the
+limb width*, never in bare units, because that is the length it has to beat to
+be seen. It does not follow that turning it up fixes the leg: swept across
+four builds, a bend large enough to read splays the legs instead of bending
+them, because the model slides the knee sideways while the foot stays under
+the hip, and sideways is a splay. A readable leg needs the foot placed too -
+three segments with a hock, not two with an offset. Until that is built the
+multiplier stays at one, and the measurement is written down here so the next
+attempt starts from it instead of from the knob.
+
 **A highlight says metal, so it belongs to the material.** `SPEC_STRENGTH`
 and `RIM_STRENGTH` were module globals, so every surface in the game was lit
 as the same semi-gloss plastic: a knight's steel took the identical highlight
@@ -431,6 +444,14 @@ thing in the crown, so it draws the outline as a smooth convex disc with
 every clump safely inside it, and a tree with a convex outline is a lollipop.
 Undersized, the clumps hang past its edge and the gaps between them are the
 notches that say foliage.
+
+A cloud bank is the same mass with the same fault. Every lobe carried its own
+specular bead and its own rim, so a bank read as a bunch of grapes with a seam
+ring at each overlap - on the single largest surface in the frame. A cloud is
+matte with a low rim; past about a quarter the edge light draws the seam back
+in. The rule generalises: anything built from overlapping lobes is one surface,
+and the lobes may only vary *where the light finds them*, never carry a
+highlight each.
 
 **Shadows are cool and highlights are warm.** A material ramp that only
 changes brightness - the same hue darker and lighter - is what makes rendered

@@ -37,7 +37,7 @@ def _gem(s: Shaded, x: float, y: float, r: float, m: Ramp) -> None:
            m, normal=(-0.4, -0.45, 0.8))
     s.slab([(x, y - r), (x + r * 0.38, y - r * 0.2), (x, y + r * 0.25),
             (x - r * 0.38, y - r * 0.2)],
-           Ramp(mix(m.spec, (255, 255, 255, 255), 0.5)), normal=(0, 0, 1), edge_light=False)
+           m.recolour(mix(m.spec, (255, 255, 255, 255), 0.5)), normal=(0, 0, 1), edge_light=False)
 
 
 # --------------------------------------------------------------------------
@@ -58,7 +58,7 @@ def icon_axe() -> Canvas:
     steel, wood, gold = mat("steel"), mat("wood"), mat("gold")
     s.capsule(11, 43, 25, 8, 7, 5.5, wood)
     s.slab([(20, 12), (39, 8), (42, 26), (22, 26)], steel, normal=(0.35, -0.35, 0.87))
-    s.slab([(20, 12), (27, 11), (28, 26), (22, 26)], Ramp(shift(steel.base, -0.2)),
+    s.slab([(20, 12), (27, 11), (28, 26), (22, 26)], steel.recolour(shift(steel.base, -0.2)),
            normal=(0.05, -0.2, 0.98), edge_light=False)
     s.capsule(21, 11, 21, 27, 5, 5, gold)
     return _finish(c)
@@ -150,7 +150,7 @@ def icon_orb() -> Canvas:
         s.capsule(24 + math.cos(a) * 17, 24 + math.sin(a) * 17,
                   24 + math.cos(a) * 15, 24 + math.sin(a) * 15, 5, 4, gold)
     s.sphere(24, 24, 15, 15, void)
-    s.sphere(18, 18, 4.5, 3.5, Ramp(mix(void.spec, (255, 255, 255, 255), 0.65)), bias=0.4)
+    s.sphere(18, 18, 4.5, 3.5, void.recolour(mix(void.spec, (255, 255, 255, 255), 0.65)), bias=0.4)
     return _finish(c, void.base)
 
 
@@ -161,7 +161,7 @@ def icon_tome() -> Canvas:
     s.slab([(7, 8), (41, 8), (41, 40), (7, 40)], leather, normal=(-0.3, -0.35, 0.89))
     s.slab([(10, 11), (23, 11), (23, 37), (10, 37)], paper, normal=(-0.45, -0.2, 0.87))
     s.slab([(25, 11), (38, 11), (38, 37), (25, 37)], paper, normal=(0.35, -0.2, 0.91))
-    s.capsule(24, 9, 24, 39, 5, 5, Ramp(shift(leather.base, -0.28)))
+    s.capsule(24, 9, 24, 39, 5, 5, leather.recolour(shift(leather.base, -0.28)))
     for i in range(4):
         for x0, x1 in ((12, 21), (27, 36)):
             s.capsule(x0, 15 + i * 5, x1 - (i % 2) * 4, 15 + i * 5, 2, 2, ramp("#9a8f74"))
@@ -198,11 +198,11 @@ def icon_chest() -> Canvas:
     s.sphere(38, 17, 7, 5.5, steel)
     s.slab([(12, 14), (24, 11), (24, 40), (14, 38)], steel, normal=(-0.55, -0.35, 0.76))
     s.slab([(24, 11), (36, 14), (34, 38), (24, 40)], steel, normal=(0.4, -0.35, 0.85))
-    s.slab([(19, 11), (29, 11), (27, 17), (21, 17)], Ramp(shift(steel.base, -0.3)),
+    s.slab([(19, 11), (29, 11), (27, 17), (21, 17)], steel.recolour(shift(steel.base, -0.3)),
            normal=(0, 0.4, 0.92), edge_light=False)
     texture(c, "metal", steel, density=0.5)
     for i in range(2):
-        s.capsule(15, 30 + i * 5, 33, 30 + i * 5, 4, 4, Ramp(shift(steel.base, -0.14)))
+        s.capsule(15, 30 + i * 5, 33, 30 + i * 5, 4, 4, steel.recolour(shift(steel.base, -0.14)))
     _gem(s, 24, 20, 6, gold)
     return _finish(c)
 
@@ -217,7 +217,7 @@ def icon_gloves() -> Canvas:
     """
     c, s = _new()
     leather, steel = mat("leather"), mat("steel")
-    dark = Ramp(shift(leather.base, -0.30))
+    dark = leather.recolour(shift(leather.base, -0.30))
 
     # flared cuff at the wrist
     s.capsule(24, 44, 24, 36, 16, 21, dark)
@@ -231,7 +231,7 @@ def icon_gloves() -> Canvas:
         s.capsule(fx, 23, fx + lean, top, w, w * 0.84, leather)
         s.sphere(fx + lean * 0.4, top + 1.5, w * 0.46, w * 0.40, steel)   # knuckle plate
     # thumb, across the front and lower than every finger
-    s.capsule(14, 29, 9.5, 22, 8.0, 6.4, Ramp(shift(leather.base, 0.08)))
+    s.capsule(14, 29, 9.5, 22, 8.0, 6.4, leather.recolour(shift(leather.base, 0.08)))
     # a steel band at the wrist, the one bright line
     s.capsule(13, 35, 35, 33, 5.5, 5.5, steel)
     return _finish(c)
@@ -242,7 +242,7 @@ def icon_boots() -> Canvas:
     leather, steel = mat("leather"), mat("steel")
     s.capsule(17, 8, 17, 30, 15, 13, leather)
     s.slab([(11, 28), (24, 28), (39, 37), (11, 37)], leather, normal=(-0.2, -0.45, 0.87))
-    s.slab([(10, 36), (40, 36), (40, 41), (10, 41)], Ramp(shift(leather.base, -0.36)),
+    s.slab([(10, 36), (40, 36), (40, 41), (10, 41)], leather.recolour(shift(leather.base, -0.36)),
            normal=(0, -0.3, 0.95))
     s.capsule(11, 18, 24, 18, 5, 5, steel)
     return _finish(c)
@@ -266,7 +266,7 @@ def icon_amulet() -> Canvas:
     c, s = _new()
     gold, blood = mat("gold"), mat("blood")
     for side in (-1, 1):
-        s.capsule(24 + side * 15, 6, 24 + side * 2, 19, 4, 3.5, Ramp(gold.at(0.5)))
+        s.capsule(24 + side * 15, 6, 24 + side * 2, 19, 4, 3.5, gold.recolour(gold.at(0.5)))
     s.capsule(21, 17, 27, 17, 6, 6, gold)
     s.slab([(24, 19), (36, 29), (24, 43), (12, 29)], gold, normal=(-0.35, -0.35, 0.87))
     _gem(s, 24, 30, 7, blood)
@@ -282,7 +282,7 @@ def _flask(liquid: str, glow: RGBA) -> Canvas:
            glass, normal=(-0.4, -0.35, 0.85))
     s.slab([(20, 23), (28, 23), (36, 34), (36, 40), (12, 40), (12, 34)],
            body, normal=(-0.35, -0.3, 0.89))
-    s.sphere(20, 34, 4, 3, Ramp(mix(body.spec, (255, 255, 255, 255), 0.4)), bias=0.3)
+    s.sphere(20, 34, 4, 3, body.recolour(mix(body.spec, (255, 255, 255, 255), 0.4)), bias=0.3)
     s.capsule(19, 5, 29, 5, 7, 7, leather)
     for yy in range(26, 38):
         c.set(14, yy, mix(glass.spec, (255, 255, 255, 255), 0.55))
@@ -321,7 +321,7 @@ def icon_gold() -> Canvas:
             a = math.tau * i / 10
             s.capsule(cx + math.cos(a) * r * 0.55, cy + math.sin(a) * r * 0.5,
                       cx + math.cos(a) * r * 0.4, cy + math.sin(a) * r * 0.36,
-                      3, 2, Ramp(gold.at(0.85)))
+                      3, 2, gold.recolour(gold.at(0.85)))
     return _finish(c, gold.base)
 
 
@@ -330,7 +330,7 @@ def icon_shard() -> Canvas:
     arc = mat("arcane")
     s.slab([(24, 4), (36, 22), (24, 44), (12, 22)], arc, normal=(-0.4, -0.35, 0.85))
     s.slab([(24, 4), (30, 20), (24, 28), (18, 20)],
-           Ramp(mix(arc.spec, (255, 255, 255, 255), 0.55)), normal=(0, 0, 1), edge_light=False)
+           arc.recolour(mix(arc.spec, (255, 255, 255, 255), 0.55)), normal=(0, 0, 1), edge_light=False)
     return _finish(c, arc.base)
 
 
@@ -351,7 +351,7 @@ def icon_lootbox() -> Canvas:
     c, s = _new()
     wood, gold = mat("wood"), mat("gold")
     s.slab([(6, 20), (42, 20), (42, 40), (6, 40)], wood, normal=(-0.3, -0.25, 0.92))
-    s.slab([(6, 20), (12, 8), (36, 8), (42, 20)], Ramp(shift(wood.base, 0.12)),
+    s.slab([(6, 20), (12, 8), (36, 8), (42, 20)], wood.recolour(shift(wood.base, 0.12)),
            normal=(0, -0.7, 0.71))
     texture(c, "cloth", wood, density=0.5)
     s.capsule(6, 19, 42, 19, 5, 5, gold)

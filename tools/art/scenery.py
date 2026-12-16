@@ -124,7 +124,10 @@ def _cloud_bank(c: Canvas, cx: float, cy: float, w: float, h: float,
     bw, bh = int(w * 1.8) + 4, int(h * 3.2) + 4
     bank = Canvas(bw, bh, c.s)
     s = Shaded(bank, ambient=0.34, span=(0.46, 0.99))
-    cm = Ramp(mix(body, lit, 0.5))
+    # A cloud is a soft matte mass: at full gloss every lobe took a tight
+    # specular bead, which on white reads as chrome. The rim stays low -
+    # past about a third it eats the silhouette it is meant to push back.
+    cm = Ramp(mix(body, lit, 0.5)).matte(rim=0.25)
     for lx, ly, lr in lobes:
         s.sphere(lx - x0, ly - y0, lr * 1.25, lr, cm, squash=0.5)
 
@@ -471,12 +474,12 @@ def _mushroom(s: Shaded, x: float, y: float, k: float, stalk: Ramp, cap: Ramp,
     # A ring of gills under the cap, drawn before it so the cap overhangs.
     s.capsule(x + bend - w * 0.56, y - stem_h + 1.5 * k,
               x + bend + w * 0.56, y - stem_h + 1.5 * k,
-              4.6 * k, 4.6 * k, Ramp(shift(stalk.base, -0.42)))
+              4.6 * k, 4.6 * k, stalk.recolour(shift(stalk.base, -0.42)))
     s.sphere(x + bend, y - stem_h + 1 * k, w, w * 0.70, cap, squash=0.80)
     for i in range(3 if big else 2):
         a = -0.9 + i * 0.85
         s.sphere(x + bend + math.cos(a) * w * 0.48, y - stem_h - w * 0.22 + math.sin(a) * 2 * k,
-                 2.4 * k, 1.7 * k, Ramp(shift(cap.base, 0.34)), bias=0.12)
+                 2.4 * k, 1.7 * k, cap.recolour(shift(cap.base, 0.34)), bias=0.12)
 
 
 def _rock(s: Shaded, x: float, y: float, k: float, stone: Ramp, rng: random.Random) -> None:
@@ -510,7 +513,7 @@ def _crystal(s: Shaded, x: float, y: float, k: float, gem: Ramp, rng: random.Ran
                gem, normal=(0.52, -0.22, 0.82), edge_light=False, bias=-0.10)
         # A bright core line down the ridge where the two faces meet.
         s.capsule(tipx, y - h * 0.94, bx + w * 0.14, y - h * 0.30, 1.6 * k, 1.0 * k,
-                  Ramp(shift(gem.base, 0.42)), bias=0.3)
+                  gem.recolour(shift(gem.base, 0.42)), bias=0.3)
 
 
 def _grave(s: Shaded, x: float, y: float, k: float, stone: Ramp, rng: random.Random) -> None:
@@ -523,9 +526,9 @@ def _grave(s: Shaded, x: float, y: float, k: float, stone: Ramp, rng: random.Ran
     # A sunk face, so the stone has a front rather than being a slab.
     s.slab([(x - 5.5 * k + tilt, y - h + 4 * k), (x + 5.5 * k + tilt, y - h + 4 * k),
             (x + 6 * k, y - 4 * k), (x - 6 * k, y - 4 * k)],
-           Ramp(shift(stone.base, -0.26)), normal=(-0.1, 0.1, 0.99), edge_light=False)
+           stone.recolour(shift(stone.base, -0.26)), normal=(-0.1, 0.1, 0.99), edge_light=False)
     s.capsule(x - 12 * k, y - 1 * k, x + 12 * k, y - 1 * k, 5 * k, 5 * k,
-              Ramp(shift(stone.base, -0.12)))
+              stone.recolour(shift(stone.base, -0.12)))
 
 
 def _coral(s: Shaded, x: float, y: float, k: float, m: Ramp, rng: random.Random) -> None:
@@ -538,7 +541,7 @@ def _coral(s: Shaded, x: float, y: float, k: float, m: Ramp, rng: random.Random)
         mx, my = x + math.cos(a + 0.22) * reach * 0.55, y - 2 * k + math.sin(a + 0.22) * reach * 0.55
         s.capsule(x, y - 2 * k, mx, my, 5.4 * k, 4.0 * k, m)
         s.capsule(mx, my, ex, ey, 4.0 * k, 2.4 * k, m)
-        s.sphere(ex, ey, 3.0 * k, 3.0 * k, Ramp(shift(m.base, 0.26)), bias=0.14)
+        s.sphere(ex, ey, 3.0 * k, 3.0 * k, m.recolour(shift(m.base, 0.26)), bias=0.14)
 
 
 def make_mid(zone: str) -> Canvas:
@@ -577,7 +580,7 @@ def make_mid(zone: str) -> Canvas:
     # Finish per surface, not one gloss for the band. Leaves, bark, stone and
     # a mushroom stalk are matte; the only thing out here that should catch
     # the key is a gem, and that is exactly what makes it read as one.
-    leaf = Ramp(shift(m.base, 0.08)).matte(rim=0.55)
+    leaf = m.recolour(shift(m.base, 0.08)).matte(rim=0.55)
     bark = ramp("#6b4426").finish(gloss=0.16, sharp=0.5, rim=0.6)
     stone = Ramp(mix(shift(m.base, -0.18), hex_to_rgba("#8e8d9c"), 0.55)
                  ).finish(gloss=0.08, sharp=0.45, rim=0.7)
@@ -636,7 +639,7 @@ def make_mid(zone: str) -> Canvas:
     # is a clean mathematical curve - which reads as a cut edge however well
     # the things standing on it are drawn.
     fringe = Shaded(layer)
-    fm = Ramp(shift(m.base, -0.06)).matte(rim=0.45)
+    fm = m.recolour(shift(m.base, -0.06)).matte(rim=0.45)
     frng = random.Random(seed_of(zone, 'fringe') & 0xFFFF)
     for i in range(130):
         fx = frng.uniform(0, BAND_W)
@@ -682,7 +685,7 @@ def make_ground(zone: str) -> Canvas:
     rng = random.Random(seed_of(zone, 'ground') & 0xFFFF)
     turf = Canvas(BAND_W, GROUND_H, ART_SCALE)
     ts = Shaded(turf)
-    blade_m = Ramp(shift(m.base, -0.10)).matte(rim=0.5)
+    blade_m = m.recolour(shift(m.base, -0.10)).matte(rim=0.5)
     # Grass in clumps, not single scratches. A scratch one pixel wide survives
     # neither the downsample nor the eye; three blades fanning out of one root
     # read as a tuft at any size, and a field of tufts reads as grass.
@@ -733,7 +736,7 @@ def make_ground(zone: str) -> Canvas:
             ls.sphere(x, y - 2 * k, 3.6 * k, 3.6 * k, cap, squash=0.9)
             for j in range(3):
                 ls.capsule(x - 3 * k + j * 3 * k, y - 4.6 * k, x - 3.4 * k + j * 3 * k, y,
-                           1.2 * k, 1.0 * k, Ramp(shift(cap.base, -0.22)))
+                           1.2 * k, 1.0 * k, cap.recolour(shift(cap.base, -0.22)))
         else:                                    # shard
             ls.slab([(x, y - 8 * k), (x + 2.6 * k, y - 3 * k), (x + 1.2 * k, y)],
                     cap, normal=(0.5, -0.3, 0.81), edge_light=False)

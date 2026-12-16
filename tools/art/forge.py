@@ -1058,7 +1058,10 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     return f.finish(glow=mat(spec.aura).base if spec.aura else None, shadow=k, pose=pose)
 
 
-def _quad_leg(s, hip: tuple[float, float], foot_y: float, knee_dx: float,
+LEG_BEND = 1.0
+
+
+def _quad_leg(s, hip: tuple[float, float], foot_y: float, bend: float,
               k: float, up_w: float, lo_w: float, m: Ramp, angle: float,
               paw: Ramp) -> tuple[float, float]:
     """One leg of a four-legged animal: upper, lower and a paw.
@@ -1069,6 +1072,7 @@ def _quad_leg(s, hip: tuple[float, float], foot_y: float, knee_dx: float,
     backward at the hock, and that opposition is most of what says "dog"
     rather than "toy".
     """
+    knee_dx = bend * up_w * LEG_BEND
     knee = swing(hip, (hip[0] + knee_dx, hip[1] + (foot_y - hip[1]) * 0.52), angle)
     foot = swing(hip, (hip[0] + knee_dx * 0.3, foot_y), angle)
     s.capsule(hip[0], hip[1], knee[0], knee[1], up_w, up_w * 0.82, m)
@@ -1154,9 +1158,9 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     darker = fur.recolour(shift(fur.base, -0.38))
     # The far pair sits in the body's own shadow, which is what puts it behind
     # rather than beside.
-    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.2),
-                             (7, pose.back_leg * QUAD, 1.8)):
-        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y - 2, bend * k,
+    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.2 / 8.5),
+                             (7, pose.back_leg * QUAD, 1.8 / 8.5)):
+        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y - 2, bend,
                   k, 8.5 * k, 6.0 * k, dark, angle, darker)
     f.add(c)
 
@@ -1187,9 +1191,9 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
 
     # near legs
     c, s = f.part()
-    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.0),
-                             (10, pose.front_leg * QUAD, -2.4)):
-        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y, bend * k,
+    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.0 / 10.0),
+                             (10, pose.front_leg * QUAD, -2.4 / 10.0)):
+        _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y, bend,
                   k, 10.0 * k, 7.0 * k, fur, angle, dark)
     f.add(c)
 
