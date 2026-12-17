@@ -338,6 +338,17 @@ cloud's own alpha - which means drawing the bank into a canvas of its own,
 because on the sky every pixel is already opaque and there is no way to tell
 cloud from sky there.
 
+**A hole is cut, not painted.** A ribcage is read in the gaps between the
+ribs, and those gaps were a darker bone capsule tucked under each rib as the
+shadow it casts into the hollow below. Rib plus shadow stood taller than the
+pitch between ribs, so they tiled into an unbroken wall: the silhouette
+stayed a solid barrel with pale bars across it, which reads as bandaging, and
+seven skeletons spent development as snowmen. Shading cannot put a hole in a
+shape it is drawn on top of. The ribs are thinner than the pitch now and the
+space between them is the sprite's own transparency, so the backdrop shows
+through - or the robe, for the ones that wear one, because the cloth is laid
+down before the bone.
+
 **A contact shadow multiplies; it does not write.** `shadow_blob` *sets* a
 translucent black, which is right under a character on a transparent canvas
 and punches a hole straight through an opaque band. Anything grounding a prop

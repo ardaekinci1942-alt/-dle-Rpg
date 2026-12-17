@@ -1464,17 +1464,20 @@ def paint_undead(spec: Spec, pose: Pose = REST) -> Canvas:
     # ribcage: a spine with paired ribs, not a solid barrel
     c, s = f.part()
     s.capsule(MID_X, shoulder_y - 2, MID_X, waist_y, 8 * k, 6 * k, bone)
-    gap = bone.recolour(shift(bone.base, -0.44))
+    # A ribcage is read in the holes, and the holes have to be *cut*. These
+    # were painted: a darker bone capsule tucked under each rib as the shadow
+    # it casts into the hollow below. Rib plus shadow stood taller than the
+    # pitch, so they tiled into an unbroken wall and the silhouette stayed a
+    # solid barrel with pale bars across it - which is bandaging, not bone.
+    # The ribs are now thinner than the pitch and the space between them is
+    # the sprite's own transparency, so the backdrop shows through - or the
+    # robe, for the ones that wear one, because the cloth is laid down first.
     for i in range(4):
-        yy = shoulder_y + 1 + i * 4 * k
-        w = (11 - i) * k
+        yy = shoulder_y + 2 + i * 4.6 * k
+        w = (11 - i * 0.9) * k
         for side in (-1, 1):
-            # The shadow the rib above casts into the hollow below it. Without
-            # it the ribs are bone drawn on bone: four pale bars that read as
-            # bandaging rather than as a ribcage with gaps in it.
-            s.capsule(MID_X, yy + 2.6 * k, MID_X + side * w, yy + 4.8 * k,
-                      3.6 * k, 2.2 * k, gap)
-            s.capsule(MID_X, yy, MID_X + side * w, yy + 2 * k, 4.2 * k, 2.6 * k, bone)
+            s.capsule(MID_X, yy, MID_X + side * w, yy + 2.4 * k,
+                      2.3 * k, 1.5 * k, bone)
     s.capsule(MID_X - 10 * k, shoulder_y - 2, MID_X + 10 * k, shoulder_y - 2, 5 * k, 5 * k, bone)
     f.add(c)
 
