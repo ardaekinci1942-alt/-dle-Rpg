@@ -1058,30 +1058,48 @@ def paint_humanoid(spec: Spec, pose: Pose = REST) -> Canvas:
     return f.finish(glow=mat(spec.aura).base if spec.aura else None, shadow=k, pose=pose)
 
 
-LEG_BEND = 1.0
-
-
-def _quad_leg(s, hip: tuple[float, float], foot_y: float, bend: float,
+def _quad_leg(s, hip: tuple[float, float], foot_y: float, kind: str,
               k: float, up_w: float, lo_w: float, m: Ramp, angle: float,
               paw: Ramp) -> tuple[float, float]:
-    """One leg of a four-legged animal: upper, lower and a paw.
+    """One leg of a four-legged animal, as a chain of placed joints.
 
     A leg drawn as a single capsule from hip to floor is a stick, and four
-    sticks under a barrel is a table. What reads as an animal is the joint -
-    and which way it bends: a foreleg breaks forward at the knee, a hind leg
-    backward at the hock, and that opposition is most of what says "dog"
-    rather than "toy".
+    sticks under a barrel is a table. The previous rig broke it once, by
+    sliding a knee sideways while the foot stayed under the hip - which is a
+    splay, not a joint, so there was no magnitude that read as a leg: small
+    enough to keep the foot under the body and the joint vanished inside the
+    limb; large enough to see and the animal did the splits.
+
+    What separates the two legs is their *shape*, not the sign of one offset.
+    A foreleg is close to a column - a slight break back at the elbow, the
+    foot landing under the shoulder. A hind leg is a Z: the stifle swings
+    forward under the belly, the hock drops back well behind it, and the
+    cannon comes forward again to the foot. Every offset below is a multiple
+    of the limb's own width, because that is the length a joint has to beat
+    to be visible at all.
     """
-    knee_dx = bend * up_w * LEG_BEND
-    knee = swing(hip, (hip[0] + knee_dx, hip[1] + (foot_y - hip[1]) * 0.52), angle)
-    foot = swing(hip, (hip[0] + knee_dx * 0.3, foot_y), angle)
-    s.capsule(hip[0], hip[1], knee[0], knee[1], up_w, up_w * 0.82, m)
-    # A sphere at the joint. Two capsules meeting at an angle leave a notch on
-    # the outside of the bend, and a notch reads as a broken leg. Note the
-    # units: `capsule` takes the *width* across a limb, `sphere` takes radii -
-    # passing one to the other is what turned these legs into balloons.
-    s.sphere(knee[0], knee[1], lo_w * 0.5, lo_w * 0.5, m)
-    s.capsule(knee[0], knee[1], foot[0], foot[1], lo_w, lo_w * 0.84, m)
+    # (fraction of the drop, offset as a fraction of the drop, width)
+    chain = (((0.00, 0.00, 1.00), (0.34, -0.11, 0.90), (0.74, -0.03, 0.62),
+              (1.00, 0.02, 0.54))
+             if kind == "fore" else
+             ((0.00, 0.00, 1.08), (0.34, 0.20, 0.86), (0.70, -0.13, 0.56),
+              (1.00, -0.05, 0.50)))
+    drop = foot_y - hip[1]
+    pts, ws = [], []
+    for t, dx, w in chain:
+        pts.append(swing(hip, (hip[0] + dx * abs(drop), hip[1] + drop * t), angle))
+        ws.append(up_w * w)
+    for i in range(len(pts) - 1):
+        s.capsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1],
+                  ws[i], ws[i + 1], m)
+        # A sphere at the joint. Two capsules meeting at an angle leave a notch
+        # on the outside of the bend, and a notch reads as a broken leg. Note
+        # the units: `capsule` takes the *width* across a limb, `sphere` takes
+        # radii - passing one to the other is what turned these legs into
+        # balloons.
+        if i:
+            s.sphere(pts[i][0], pts[i][1], ws[i] * 0.5, ws[i] * 0.5, m)
+    foot = pts[-1]
     s.sphere(foot[0] + 1.2 * k, foot[1] - 0.6 * k, lo_w * 0.52, lo_w * 0.34, paw)
     return foot
 
@@ -1158,10 +1176,10 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
     darker = fur.recolour(shift(fur.base, -0.38))
     # The far pair sits in the body's own shadow, which is what puts it behind
     # rather than beside.
-    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.2 / 8.5),
-                             (7, pose.back_leg * QUAD, 1.8 / 8.5)):
+    for off, angle, bend in ((-11, pose.front_leg * QUAD, "hind"),
+                             (7, pose.back_leg * QUAD, "fore")):
         _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y - 2, bend,
-                  k, 8.5 * k, 6.0 * k, dark, angle, darker)
+                  k, 6.0 * k, 4.2 * k, dark, angle, darker)
     f.add(c)
 
     # body
@@ -1191,10 +1209,10 @@ def paint_beast(spec: Spec, pose: Pose = REST) -> Canvas:
 
     # near legs
     c, s = f.part()
-    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.0 / 10.0),
-                             (10, pose.front_leg * QUAD, -2.4 / 10.0)):
+    for off, angle, bend in ((-9, pose.back_leg * QUAD, "hind"),
+                             (10, pose.front_leg * QUAD, "fore")):
         _quad_leg(s, (MID_X + off * k, body_y + 1 * k), foot_y, bend,
-                  k, 10.0 * k, 7.0 * k, fur, angle, dark)
+                  k, 7.0 * k, 4.9 * k, fur, angle, dark)
     f.add(c)
 
     # neck + head
@@ -1738,10 +1756,10 @@ def paint_dragon(spec: Spec, pose: Pose = REST) -> Canvas:
     QUAD = 0.40
     # Jointed, like the four-legged animals: a drake standing on four straight
     # tubes is a toy horse, whatever is painted on it.
-    for off, angle, bend in ((-11, pose.front_leg * QUAD, -2.4),
-                             (8, pose.back_leg * QUAD, 2.0)):
-        _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 3, bend * k,
-                  k, 11 * k, 7.5 * k, dark, angle, dark.recolour(shift(dark.base, -0.14)))
+    for off, angle, bend in ((-11, pose.front_leg * QUAD, "hind"),
+                             (8, pose.back_leg * QUAD, "fore")):
+        _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 3, bend,
+                  k, 7.7 * k, 5.3 * k, dark, angle, dark.recolour(shift(dark.base, -0.14)))
     f.add(c)
 
     c, s = f.part()
@@ -1750,10 +1768,10 @@ def paint_dragon(spec: Spec, pose: Pose = REST) -> Canvas:
     f.add(c)
 
     c, s = f.part()
-    for off, angle, bend in ((-9, pose.back_leg * QUAD, 2.2),
-                             (11, pose.front_leg * QUAD, -2.6)):
-        foot = _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 2, bend * k,
-                         k, 12 * k, 8.5 * k, hide, angle, hide.recolour(shift(hide.base, -0.2)))
+    for off, angle, bend in ((-9, pose.back_leg * QUAD, "hind"),
+                             (11, pose.front_leg * QUAD, "fore")):
+        foot = _quad_leg(s, (MID_X + off * k, body_y + 6 * k), BASE_Y - 2, bend,
+                         k, 8.4 * k, 6.0 * k, hide, angle, hide.recolour(shift(hide.base, -0.2)))
         for cl in range(3):
             s.capsule(foot[0], foot[1] - 2, foot[0] + 2 + cl * 3, foot[1] + 1,
                       3.2 * k, 1.4 * k, mat("bone"))

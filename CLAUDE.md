@@ -406,18 +406,28 @@ built from single-pixel `set` calls is two specks and a blur. Eyes are almonds
 with an iris and a catchlight, the brow is a weighted line, the nose is a
 shadow and not a shape.
 
-**A joint has to be bigger than the limb.** `_quad_leg` builds a knee from
-two capsules and a sphere, and it was displaced by a quarter of the limb's own
-width - so the joint sat entirely inside the leg and four animals stood on
-four straight columns. The bend is therefore expressed as a *multiple of the
-limb width*, never in bare units, because that is the length it has to beat to
-be seen. It does not follow that turning it up fixes the leg: swept across
-four builds, a bend large enough to read splays the legs instead of bending
-them, because the model slides the knee sideways while the foot stays under
-the hip, and sideways is a splay. A readable leg needs the foot placed too -
-three segments with a hock, not two with an offset. Until that is built the
-multiplier stays at one, and the measurement is written down here so the next
-attempt starts from it instead of from the knob.
+**A leg is a chain of placed joints, and the shape is what names it.**
+`_quad_leg` used to hang one knee off a hip at a sideways offset and drop the
+foot underneath - which is a splay, not a joint, so no magnitude read as a
+leg: small enough to keep the foot under the body and the joint vanished
+inside the limb, large enough to see and the animal did the splits. Swept
+across four builds that was unmistakable, and it is the measurement that
+condemns the rig rather than the number. A leg is now a chain of *placed*
+points, and the two legs differ in shape and not in the sign of one offset: a
+foreleg is close to a column, breaking slightly back at the elbow with the
+foot landing under the shoulder, while a hind leg is a Z - stifle forward
+under the belly, hock well back, cannon forward again to the foot. Offsets
+are fractions of the leg's own length, because that is what sets the Z's
+reach.
+
+Thickness decides whether any of it survives. These limbs were four tenths of
+their own length in width, and a joint displaced less than the limb is thick
+is swallowed by it - which is why the old rig looked like a table however it
+was tuned. At seven tenths of the old width the Z clears the leg on all ten
+builds without the animal standing on wires. And the quadruped leg has call
+sites in two painters: `paint_dragon` keeps its own, they were missed by a
+refactor once, and a drake on four straight tubes is a toy horse whatever is
+painted on it.
 
 **A highlight says metal, so it belongs to the material.** `SPEC_STRENGTH`
 and `RIM_STRENGTH` were module globals, so every surface in the game was lit
