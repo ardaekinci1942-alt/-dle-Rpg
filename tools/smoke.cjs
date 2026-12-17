@@ -293,6 +293,31 @@ async function clearModals(page, max = 40) {
   else if (!fits) fail('the equipment panel is below the fold on a phone');
   else pass('stage, abilities, stats and all nine worn pieces fit one phone screen');
 
+  // -- no screen is a scroll marathon --------------------------------------
+  // The home column fitting one screen says nothing about the other four, and
+  // nothing here measured them: the hero sheet was two and a half phone
+  // screens, over half of it twenty-seven stats laid out one per row with a
+  // column of whitespace down the middle, and the only thing that noticed was
+  // the player. A screen is allowed to scroll - a bag has to - but a couple of
+  // flicks is the budget, and a screen that needs more has a layout problem
+  // rather than a lot to say.
+  const SCREEN_BUDGET = 2.1;
+  for (const tab of ['battle', 'character', 'inventory', 'town', 'talents']) {
+    await clearModals(page);
+    const t = page.locator(`.tab[data-tab="${tab}"]`);
+    if (!(await t.count()) || !(await tap(page, t))) { fail(`${tab} is not reachable`); continue; }
+    await page.waitForTimeout(420);
+    const tall = await page.evaluate(() => {
+      let px = 0;
+      for (const el of document.querySelectorAll('.screen.active, .screen.active .scroll')) {
+        if (el.getBoundingClientRect().width > 0) px = Math.max(px, el.scrollHeight);
+      }
+      return px / window.innerHeight;
+    });
+    if (tall > SCREEN_BUDGET) fail(`${tab} is ${tall.toFixed(2)} phone screens tall (budget ${SCREEN_BUDGET})`);
+    else pass(`${tab} is ${tall.toFixed(2)} phone screens tall`);
+  }
+
   // -- every control on every screen ---------------------------------------
   // Settings is not in the thumb bar - it is the gear in the top corner - so
   // it is reached the way a player reaches it.

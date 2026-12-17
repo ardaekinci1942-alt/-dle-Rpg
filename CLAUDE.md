@@ -208,8 +208,9 @@ queues behind it.
 
 **Playability is tested by playing.** `npm run smoke` drives the built game in
 a real browser: a new player gets through the intro, every enabled control on
-every screen and sub-tab is clicked, the whole loop fits one phone screen, and
-the speed control does not bury the game. The unit suite proves the simulation
+every screen and sub-tab is clicked, the whole loop fits one phone screen,
+no screen runs past two flicks of scrolling, and the speed control does not
+bury the game. The unit suite proves the simulation
 is right and cannot prove any of that; every check in there is a bug that
 shipped.
 
@@ -236,6 +237,39 @@ along with everything else. Buff timers work the same way for the same reason.
 clear it" with the same armour curve and attack interval the live fight uses, so
 the card can promise an outcome and be telling the truth, and a daily cannot be
 re-rolled until the dice agree. A key is only spent on a clear.
+
+**Two flicks is the budget, and the home screen is not the only screen.**
+The one check on layout measured the home column and passed, while the hero
+sheet was two and a half phone screens: twenty-seven stats laid out one per
+row, 1107px of a 2086px screen, each line spending the full width of a phone
+to say "Attack 10" with a column of whitespace down the middle. Two columns
+halve that, and the widest line in the game - "Armour Penetration 0.0%" at
+166px against a 165px column - gives up a point of label size and truncates,
+because a stat that wraps makes its row twice as tall and costs more than it
+saves. The same screen's talent list showed nine full cards of which eight
+were locked at level one, so most of it was a list of what the game refuses:
+a locked entry keeps its name, its icon and the level that opens it, and
+gives up its description until the description is of use. `npm run smoke`
+now measures every screen against a budget of 2.1 phone screens, because
+the hero sheet got to two and a half and the only thing that noticed was the
+player.
+
+**A label needs a bar tall enough to hold it.** `-webkit-text-stroke` is
+centred on the glyph outline, so it eats inward as much as it adds outward:
+2.5px on ten-pixel text closes the letterform completely, and the hero
+sheet's XP label arrived as a dark smudge on a dark track inside a nine-pixel
+bar. The stage overlay documents this exact failure and scales its stroke to
+its type; two hundred lines down the same file nothing did. A bar that
+carries a label says so in its class, takes the height to hold one, and
+scales the stroke with the type.
+
+**A row that wraps in one language is broken in all of them.** The five
+talent branches want 375px of a 366px row in English, so "Core" dropped onto
+a line of its own - forty pixels of screen for one chip. In Turkish, the
+shipping default, the same five are Öfke, İsabet, Gizem, Siper and Ortak and
+they fit with room to spare, which is why nobody saw it. A chip row does not
+wrap: it gives up padding first and shrinks to fit after, so a longer
+language loses a few pixels of one label rather than a whole line.
 
 **The home screen holds the loop, and nothing else.** The stage, the numbers
 it produces and the worn nine - that is the whole column. A skill strip that

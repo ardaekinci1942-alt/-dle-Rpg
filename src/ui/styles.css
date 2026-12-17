@@ -344,6 +344,17 @@ h3 { font-size: 15px; }
 .bar.xp  .bar-fill { background: var(--xp); }
 .bar.tall { height: 18px; }
 
+/* A bar that carries a label has to be tall enough to hold it, and the
+   stroke has to be scaled to the type. The hero sheet's XP bar is nine
+   pixels tall and its label was ten-pixel text under a 2.5px stroke; the
+   stroke is centred on the glyph outline, so it eats 2.5px into the
+   letterform from every side and closes it completely - "0 / 100" arrived
+   as a dark smudge on a dark track. That is the same mistake the stage
+   overlay documents two hundred lines further up, made again here and never
+   caught, because a smudge still looks like something is drawn. */
+.bar.labelled { height: 15px; }
+.bar.labelled .bar-label { font-size: 11px; -webkit-text-stroke: 1.5px var(--line); }
+
 /* -- buttons -------------------------------------------------------------- */
 /* Extruded: an ink border and a solid slab of darker colour under the face,
    so pressing it can actually travel down into its own shadow. */
@@ -405,6 +416,21 @@ h3 { font-size: 15px; }
 .row:last-child { border-bottom: none; }
 .row .label { color: var(--text-dim); font-size: 13.5px; font-weight: 600; }
 .row .value { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* A stat line does not need the width of a phone to say "Attack  10". The
+   hero sheet carried twenty-seven of them one per row, which was 1107px of
+   a 2086px screen - over half the scroll, spent on a column of whitespace
+   down the middle. Two columns halve it. The widest line in the game is
+   "Armour Penetration  0.0%" at 166px against a 165px column, so the label
+   gives up a point of size and truncates rather than wrapping: a stat that
+   wraps makes its row twice as tall and costs more than it saves. */
+.statgrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+.statgrid .row { padding: 8px 0; min-width: 0; }
+.statgrid .row .label {
+  font-size: 12.5px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.statgrid .row .value { flex: 0 0 auto; }
 
 .switch {
   width: 48px; height: 27px; border-radius: 999px;
@@ -676,6 +702,22 @@ h3 { font-size: 15px; }
   box-shadow: var(--drop);
 }
 .item-row .cell { width: 46px; height: 46px; flex: 0 0 auto; }
+/* Five branches at the English labels want 375px of a 366px row, so "Core"
+   wrapped onto a line of its own: forty pixels of screen for one chip, and a
+   row that reads as broken. Turkish fits either way - Öfke, İsabet, Gizem,
+   Siper, Ortak - which is exactly why it went unnoticed in the shipping
+   language. The row no longer wraps: the chips give up a little padding
+   first and shrink to fit after, so a longer language loses a few pixels of
+   one label rather than a whole line of screen. */
+.branch-tabs { flex-wrap: nowrap; gap: 5px; }
+.branch-tabs .chip {
+  flex: 0 1 auto; min-width: 0;
+  padding-left: 10px; padding-right: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.item-row.locked { opacity: 0.55; padding: 5px 9px; gap: 9px; }
+.item-row.locked .cell { width: 28px; height: 28px; }
 .item-row .body { flex: 1 1 auto; min-width: 0; }
 .item-row .name {
   font-weight: 800; font-size: 13.5px;

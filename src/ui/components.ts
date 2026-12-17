@@ -106,6 +106,12 @@ export function statRow(label: string, value: string, className = ''): HTMLEleme
   );
 }
 
+/** Stat rows in two columns. A panel of them reads as a table rather than a
+ *  list, and the hero sheet stops being three phone screens of scrolling. */
+export function statGrid(...rows: (HTMLElement | null)[]): HTMLElement {
+  return h('div', { class: 'statgrid' }, ...rows);
+}
+
 /**
  * The full detail block for an item: implicit stats, rolled affixes with a
  * quality bar each, and a comparison against whatever occupies its slot.

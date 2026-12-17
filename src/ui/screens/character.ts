@@ -8,7 +8,7 @@ import type { Game } from '../../game/game';
 import { itemName } from '../../game/naming';
 import { t, tKey } from '../../i18n';
 import { bar, h, replace } from '../dom';
-import { itemCell, itemDetail, openModal, statRow } from '../components';
+import { itemCell, itemDetail, openModal, statGrid, statRow } from '../components';
 
 export class CharacterScreen {
   readonly el: HTMLElement;
@@ -74,66 +74,79 @@ export class CharacterScreen {
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.offence')),
-        statRow(t('hero.dps'), fmt(dps, 0)),
-        statRow(tKey('stat.attack'), fmt(d.attack, 0)),
-        statRow(tKey('stat.spellPower'), fmt(d.spellPower, 0)),
-        statRow(tKey('stat.attackSpeed'), `${d.attacksPerSecond.toFixed(2)}/s`),
-        statRow(tKey('stat.critChance'), pct(d.critChance)),
-        statRow(tKey('stat.critDamage'), pct(d.critDamage)),
-        statRow(tKey('stat.lifesteal'), pct(d.lifesteal)),
-        statRow(tKey('stat.doubleStrike'), pct(d.doubleStrike)),
-        statRow(tKey('stat.armorPen'), pct(d.armorPen)),
-        d.executeThreshold > 0 ? statRow(tKey('stat.executeThreshold'), pct(d.executeThreshold)) : null,
-        d.bossDamage > 0 ? statRow(tKey('stat.bossDamage'), pct(d.bossDamage)) : null,
+        statGrid(
+          statRow(t('hero.dps'), fmt(dps, 0)),
+          statRow(tKey('stat.attack'), fmt(d.attack, 0)),
+          statRow(tKey('stat.spellPower'), fmt(d.spellPower, 0)),
+          statRow(tKey('stat.attackSpeed'), `${d.attacksPerSecond.toFixed(2)}/s`),
+          statRow(tKey('stat.critChance'), pct(d.critChance)),
+          statRow(tKey('stat.critDamage'), pct(d.critDamage)),
+          statRow(tKey('stat.lifesteal'), pct(d.lifesteal)),
+          statRow(tKey('stat.doubleStrike'), pct(d.doubleStrike)),
+          statRow(tKey('stat.armorPen'), pct(d.armorPen)),
+          d.executeThreshold > 0 ? statRow(tKey('stat.executeThreshold'), pct(d.executeThreshold)) : null,
+          d.bossDamage > 0 ? statRow(tKey('stat.bossDamage'), pct(d.bossDamage)) : null,
+        ),
       ),
 
       d.elementalTotal > 0 || d.skillPower > 0 || d.cooldownReduction > 0
         ? h('div', { class: 'panel' },
             h('div', { class: 'panel-title' }, t('hero.elemental')),
-            d.fireDamage > 0 ? statRow(tKey('stat.fireDamage'), fmt(d.fireDamage, 0)) : null,
-            d.coldDamage > 0 ? statRow(tKey('stat.coldDamage'), fmt(d.coldDamage, 0)) : null,
-            d.lightningDamage > 0 ? statRow(tKey('stat.lightningDamage'), fmt(d.lightningDamage, 0)) : null,
-            d.skillPower > 0 ? statRow(tKey('stat.skillPower'), pct(d.skillPower)) : null,
-            d.cooldownReduction > 0
-              ? statRow(tKey('stat.cooldownReduction'), pct(d.cooldownReduction)) : null,
+            statGrid(
+              d.fireDamage > 0 ? statRow(tKey('stat.fireDamage'), fmt(d.fireDamage, 0)) : null,
+              d.coldDamage > 0 ? statRow(tKey('stat.coldDamage'), fmt(d.coldDamage, 0)) : null,
+              d.lightningDamage > 0
+                ? statRow(tKey('stat.lightningDamage'), fmt(d.lightningDamage, 0)) : null,
+              d.skillPower > 0 ? statRow(tKey('stat.skillPower'), pct(d.skillPower)) : null,
+              d.cooldownReduction > 0
+                ? statRow(tKey('stat.cooldownReduction'), pct(d.cooldownReduction)) : null,
+            ),
           )
         : null,
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.defence')),
-        statRow(tKey('stat.maxHp'), fmt(d.maxHp, 0)),
-        statRow(tKey('stat.armor'), fmt(d.armor, 0)),
-        statRow(tKey('stat.hpRegen'), `${fmt(d.hpRegen, 1)}/s`),
-        statRow(tKey('stat.dodge'), pct(d.dodge)),
-        statRow(tKey('stat.blockChance'), pct(d.blockChance)),
-        statRow(tKey('stat.damageReduction'), pct(d.damageReduction)),
-        d.thorns > 0 ? statRow(tKey('stat.thorns'), fmt(d.thorns, 0)) : null,
+        statGrid(
+          statRow(tKey('stat.maxHp'), fmt(d.maxHp, 0)),
+          statRow(tKey('stat.armor'), fmt(d.armor, 0)),
+          statRow(tKey('stat.hpRegen'), `${fmt(d.hpRegen, 1)}/s`),
+          statRow(tKey('stat.dodge'), pct(d.dodge)),
+          statRow(tKey('stat.blockChance'), pct(d.blockChance)),
+          statRow(tKey('stat.damageReduction'), pct(d.damageReduction)),
+          d.thorns > 0 ? statRow(tKey('stat.thorns'), fmt(d.thorns, 0)) : null,
+        ),
       ),
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.attributes')),
-        ...(['strength', 'agility', 'vitality', 'intellect'] as const).map((key) =>
-          statRow(tKey(STAT_META[key].label), fmt(d.raw[key], 0))),
+        statGrid(
+          ...(['strength', 'agility', 'vitality', 'intellect'] as const).map((key) =>
+            statRow(tKey(STAT_META[key].label), fmt(d.raw[key], 0))),
+        ),
       ),
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.rewards')),
-        statRow(tKey('stat.goldFind'), pct(d.goldFind)),
-        statRow(tKey('stat.magicFind'), pct(d.magicFind)),
-        statRow(tKey('stat.xpGain'), pct(d.xpGain)),
+        statGrid(
+          statRow(tKey('stat.goldFind'), pct(d.goldFind)),
+          statRow(tKey('stat.magicFind'), pct(d.magicFind)),
+          statRow(tKey('stat.xpGain'), pct(d.xpGain)),
+        ),
       ),
 
       // -- lifetime -------------------------------------------------------
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.lifetime')),
-        statRow(t('hero.totalKills'), fmt(state.progress.totalKills, 0)),
-        statRow(t('hero.bossKills'), fmt(state.progress.bossKills, 0)),
-        statRow(t('hero.itemsFound'), fmt(state.lifetime.itemsFound, 0)),
-        statRow(t('hero.deaths'), fmt(state.lifetime.deaths, 0)),
-        statRow(t('hero.playtime'), fmtDuration(state.playtimeMs)),
-        state.ascension.count > 0
-          ? statRow(t('ascend.title'), t('ascend.count', { count: state.ascension.count }))
-          : null,
+        statGrid(
+          statRow(t('hero.totalKills'), fmt(state.progress.totalKills, 0)),
+          statRow(t('hero.bossKills'), fmt(state.progress.bossKills, 0)),
+          statRow(t('hero.itemsFound'), fmt(state.lifetime.itemsFound, 0)),
+          statRow(t('hero.deaths'), fmt(state.lifetime.deaths, 0)),
+          statRow(t('hero.playtime'), fmtDuration(state.playtimeMs)),
+          state.ascension.count > 0
+            ? statRow(t('ascend.title'), t('ascend.count', { count: state.ascension.count }))
+            : null,
+        ),
       ),
     );
   }

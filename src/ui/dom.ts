@@ -66,7 +66,7 @@ export function replace(el: Element, ...children: Child[]): void {
 /** A horizontal progress bar; `fill` is 0..1. */
 export function bar(fill: number, className = '', label?: string): HTMLElement {
   const pct = Math.max(0, Math.min(1, fill)) * 100;
-  return h('div', { class: `bar ${className}` },
+  return h('div', { class: `bar ${className}${label ? ' labelled' : ''}` },
     h('div', { class: 'bar-fill', style: `width:${pct.toFixed(2)}%` }),
     label ? h('span', { class: 'bar-label' }, label) : null,
   );

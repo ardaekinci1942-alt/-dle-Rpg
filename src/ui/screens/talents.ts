@@ -135,7 +135,21 @@ export class TalentsScreen {
       ? tKey(def.description, { mult: `${(def.effect.damageMult * talentScale(def, Math.max(1, rank)) * 100).toFixed(0)}%` })
       : tKey(def.description);
 
-    return h('div', { class: 'item-row', style: locked ? 'opacity:0.5' : '' },
+    // A talent twenty levels out does not need its full card. Nine of these at
+    // full height was 780px of a 1462px screen, and at level one eight of the
+    // nine were things the player could do nothing about - so the screen was
+    // mostly a list of what it refused. Locked entries keep their name, their
+    // icon and the level that opens them, and give up the description until
+    // the description is of any use.
+    if (locked) {
+      return h('div', { class: 'item-row locked' },
+        h('div', { class: 'item-cell cell' }, pixelImg(iconUrl(def.icon), '')),
+        h('div', { class: 'body' }, h('div', { class: 'name' }, tKey(def.label))),
+        h('div', { class: 'tiny dim' }, t('talents.locked', { level: def.levelReq })),
+      );
+    }
+
+    return h('div', { class: 'item-row' },
       h('div', { class: `item-cell cell ${rank > 0 ? 'rarity-legendary' : ''}` },
         pixelImg(iconUrl(def.icon), '')),
       h('div', { class: 'body' },
