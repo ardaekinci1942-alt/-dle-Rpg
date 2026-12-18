@@ -59,7 +59,7 @@ export class CharacterScreen {
       // -- equipment ------------------------------------------------------
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('hero.equipment')),
-        h('div', { class: 'doll' },
+        h('div', { class: 'gear-strip' },
           ...EQUIP_SLOTS.map((slot) => this.slotCell(slot)),
         ),
       ),
@@ -186,14 +186,21 @@ export class CharacterScreen {
     );
   }
 
+  /**
+   * One worn slot, drawn exactly as the home screen draws it.
+   *
+   * This grid used to be its own three-column `doll` with 100%-wide tiles and
+   * the word "empty" printed inside each one: the same nine slots as the home
+   * strip, at twice the size, on the longest screen in the game - 450px of a
+   * phone to show one sword and one boot. The tile is already outlined and the
+   * slot is already named under it, so the placeholder said nothing the cell
+   * did not.
+   */
   private slotCell(slot: EquipSlot): HTMLElement {
     const item = this.game.state.equipment[slot];
-    return h('div', {},
-      h('div', { class: 'tiny faint center', style: 'margin-bottom:3px' }, tKey(`slot.${slot}`)),
-      itemCell(item, {
-        placeholder: t('hero.emptySlot'),
-        onClick: () => item && this.openItem(slot, item.uid),
-      }),
+    return h('div', { class: 'gear-cell' },
+      itemCell(item, { onClick: () => item && this.openItem(slot, item.uid) }),
+      h('span', { class: 'slot-name' }, tKey(`slot.${slot}`)),
     );
   }
 

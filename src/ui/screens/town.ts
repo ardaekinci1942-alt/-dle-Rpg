@@ -89,7 +89,7 @@ export class TownScreen {
   // ======================================================================
   // quests
   // ======================================================================
-  private questPanel(): HTMLElement[] {
+  private questPanel(): (HTMLElement | null)[] {
     const state = this.game.state;
 
     return [
@@ -112,13 +112,17 @@ export class TownScreen {
               h('div', { class: 'tiny faint' },
                 `${fmt(Math.min(progress, quest.target), 0)} / ${fmt(quest.target, 0)}`),
             ),
-            h('div', { class: 'side' },
-              h('button', {
-                class: `btn small ${done ? 'primary' : ''}`,
-                disabled: !done,
-                onclick: () => this.claim(index),
-              }, done ? tKey('quest.claim') : tKey('quest.inProgress')),
-            ),
+            // No greyed "in progress" button on the other two cards: the
+            // count and the bar below already say where the contract stands,
+            // and a button that cannot be pressed only spends the third of
+            // the card where the one that can would go.
+            done
+              ? h('div', { class: 'side' },
+                  h('button', {
+                    class: 'btn small primary',
+                    onclick: () => this.claim(index),
+                  }, tKey('quest.claim')))
+              : null,
           ),
           bar(progress / quest.target, '', ''),
           h('div', { class: 'quest-reward tiny' },
@@ -129,8 +133,10 @@ export class TownScreen {
           ),
         );
       }),
-      h('div', { class: 'panel tight center tiny faint' },
-        tKey('quest.completed', { count: state.lifetime.questsDone })),
+      state.lifetime.questsDone
+        ? h('div', { class: 'panel tight center tiny faint' },
+            tKey('quest.completed', { count: state.lifetime.questsDone }))
+        : null,
     ];
   }
 

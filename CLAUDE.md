@@ -250,7 +250,10 @@ the player could not take. None of these are information: a switch that
 cannot move says only that the game has switches. So the rarity chips offer
 the rarities the bag holds, sorting appears when there are two things to
 sort, bulk-sell appears when the bulk exists, "buy max" appears when it
-would buy more than one, a currency appears when it is not zero, and a hint
+would buy more than one, a contract shows a button when there is something
+to claim rather than a greyed "in progress" holding the third of the card
+where that button goes, a tally of zero completions is not a panel, a
+currency appears when it is not zero, and a hint
 appears to somebody who has not done the thing yet - "tap to inspect" lived
 in the busiest ribbon in the game for the life of the save, and an
 instruction becomes decoration the second reading it changes nothing.
@@ -265,6 +268,16 @@ that were not earning their width are gone: the name (the player chose it,
 and nothing up there is read by name), the plus badges (the chip is already
 the button), zero currencies, and the XP pill, which is a hairline along the
 bar's own bottom edge instead. 210px to 55px, on every screen.
+
+**The same thing is drawn the same size.** The worn nine appear on the home
+screen and on the hero sheet, which is right - one is the loop, the other is
+where gear is managed. They were drawn by two different grids: five small
+tiles with the slot named underneath on the home screen, three big ones with
+the word "empty" printed inside each on the hero sheet. The second spent
+450px of a phone - over half a screen, on the longest screen in the game - to
+show one sword and one boot, and a tile that is already outlined inside a
+slot that is already named does not also need to say it is empty. One strip,
+drawn once: the hero sheet lost 311px without losing anything.
 
 **One device, not two.** A ribbon across a panel's top edge is what makes it
 read as made rather than as a div with a heading. A pair of cyan brackets

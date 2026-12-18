@@ -79,10 +79,12 @@ export class TalentsScreen {
 
     replace(this.body,
       this.tracks(),
-      h('div', { class: 'panel tight center' },
-        h('div', { class: points > 0 ? 'value' : 'dim' },
-          points > 0 ? t('talents.points', { points }) : t('talents.noPoints')),
-      ),
+      // A point count and a branch's one-line description are text, not two
+      // more boxes. As panels they put 110px of border, padding and shadow
+      // between the tabs and the first talent on a screen whose whole job is
+      // the talents.
+      h('div', { class: `center ${points > 0 ? 'value' : 'tiny dim'}`, style: 'padding:2px 0' },
+        points > 0 ? t('talents.points', { points }) : t('talents.noPoints')),
 
       // Branch tabs: points are never restricted by branch - a hybrid is a
       // legitimate choice - but grouping them is what lets a player see a
@@ -95,9 +97,8 @@ export class TalentsScreen {
           }, tKey(`build.${branch}`))),
       ),
 
-      h('div', { class: 'panel tight' },
-        h('div', { class: 'tiny dim' }, tKey(`build.${this.branch}.desc`)),
-      ),
+      h('div', { class: 'tiny dim center', style: 'padding:1px 10px 3px' },
+        tKey(`build.${this.branch}.desc`)),
 
       h('div', { class: 'panel' },
         h('div', { class: 'panel-title' }, t('talents.active')),

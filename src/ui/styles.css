@@ -669,21 +669,6 @@ h3 { font-size: 15px; }
 .text-mythic { color: var(--mythic); }
 
 /* -- equipment doll ------------------------------------------------------- */
-.doll {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  /* Square tiles in a three-column grid grow with the container, so on a wide
-     window the doll would otherwise fill the screen with nine huge boxes.
-     Capping and centring it keeps the tiles a readable icon size everywhere. */
-  max-width: 340px;
-  margin: 0 auto;
-}
-/* Each doll cell is a label stacked over a tile, so the grid item is the
-   wrapper rather than the tile itself; without this the tile shrinks to its
-   content and `aspect-ratio` never gets a width to work from. */
-.doll .item-cell { width: 100%; }
-
 /* -- item row (shop / list) ----------------------------------------------- */
 .item-row {
   width: 100%; text-align: left; font: inherit; color: inherit;
