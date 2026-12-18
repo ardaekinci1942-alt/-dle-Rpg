@@ -53,10 +53,16 @@ export function hudStrip(game: Game): HTMLElement {
  */
 export function gearStrip(game: Game, redraw: () => void): HTMLElement {
   const state = game.state;
+  // A hint is for somebody who has not done the thing yet. "Tap to inspect"
+  // sat in the ribbon for the life of the save, in caps, on the screen the
+  // player looks at most - an instruction turns into decoration the second
+  // reading it changes nothing. Three pieces of gear in is past the point of
+  // needing to be told what a gear tile does.
+  const worn = EQUIP_SLOTS.filter((slot) => state.equipment[slot]).length;
   return h('div', { class: 'panel' },
     h('div', { class: 'panel-title' },
       h('span', {}, t('hero.equipment')),
-      h('span', { class: 'tiny faint' }, t('home.tapGear')),
+      worn < 3 ? h('span', { class: 'tiny faint' }, t('home.tapGear')) : null,
     ),
     h('div', { class: 'gear-strip' },
       ...EQUIP_SLOTS.map((slot) => {

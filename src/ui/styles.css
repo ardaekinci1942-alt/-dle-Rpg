@@ -174,22 +174,21 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   z-index: 5;
 }
 
-.topbar .hero-chip { display: flex; align-items: center; gap: 8px; min-width: 0; }
-/* Two rows on a phone: identity above, wallet below. Four currency pills and
-   a name do not fit on 390 pixels, and squeezing them turns the player's own
-   name into an ellipsis. */
-.topbar { flex-wrap: wrap; row-gap: 7px; }
-.wallet { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-@media (max-width: 560px) {
-  .topbar .spacer { flex-basis: 100%; height: 0; }
-  .wallet { width: 100%; }
-}
-
-.topbar .hero-chip {
-  background: var(--slate-deep);
-  border: var(--ink-w) solid var(--line);
-  border-radius: 999px;
-  padding: 3px 12px 3px 3px;
+/* One row. It used to be two - identity above, wallet below - because four
+   currency pills and the player's name do not fit on 390 pixels. True, and
+   the wrong half of it was kept: the bar was 210px of dark slab on every
+   screen, a quarter of a phone, permanently. What does not fit is dropped
+   rather than wrapped. The name goes (the player chose it, it is on the hero
+   sheet, and nothing on this bar is read by name), the plus badges go (the
+   whole chip is already the button), a currency at zero goes, and the XP
+   pill becomes a hairline along the bar's bottom edge. */
+.topbar { flex-wrap: nowrap; position: relative; }
+.wallet { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.topbar .top-xp {
+  position: absolute; left: 0; bottom: 0; height: 3px;
+  background: var(--xp);
+  border-radius: 0 2px 2px 0;
+  transition: width 0.2s linear;
 }
 .topbar .hero-level {
   display: grid; place-items: center;
@@ -200,21 +199,13 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   color: #3a2a05; font-weight: 800; font-size: 14px;
   flex: 0 0 auto;
 }
-.topbar .hero-meta { min-width: 0; }
-.topbar .hero-name {
-  font-weight: 800; font-size: 14px; white-space: nowrap;
-  color: var(--on-dark);
-  overflow: hidden; text-overflow: ellipsis;
-}
-.topbar .hero-xp { width: 96px; }
-
 .topbar .spacer { flex: 1 1 auto; }
 
 /* Read straight off the reference: a dark pill with the icon punched through
    its left edge, so the currency reads as a badge rather than as a label. */
 .currency {
-  display: flex; align-items: center; gap: 6px;
-  padding: 3px 12px 3px 4px;
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 10px 3px 4px;
   background: var(--slate-deep);
   border: var(--ink-w) solid var(--line);
   border-radius: 999px;
@@ -1424,33 +1415,19 @@ h1, h2, h3, .panel-title { text-rendering: optimizeLegibility; }
    frames
    --------------------------------------------------------------------------
    The chrome a game UI has and a document UI does not: a ribbon carrying the
-   title across the top edge, and brackets picking out the corners of the frame
-   under it. Both references lean on exactly this, and it is what separates a
-   panel that looks *made* from a div with a heading in it.
+   title across the top edge. That is what separates a panel that looks *made*
+   from a div with a heading in it - and one device doing it is the whole
+   point, because a second one repeated down the same screen cancels the
+   first.
    ========================================================================== */
 .panel { position: relative; }
 
-/* The bracket pair, drawn with two borders on a pseudo-element each. */
-.panel::before,
-.panel::after {
-  content: '';
-  position: absolute;
-  width: 13px; height: 13px;
-  border: 3px solid var(--blue);
-  pointer-events: none;
-  opacity: 0.85;
-}
-.panel::before {
-  top: 5px; left: 5px;
-  border-right: none; border-bottom: none;
-  border-radius: 6px 0 0 0;
-}
-.panel::after {
-  bottom: 5px; right: 5px;
-  border-left: none; border-top: none;
-  border-radius: 0 0 6px 0;
-}
-.panel.tight::before, .panel.tight::after { display: none; }
+/* The brackets are gone. One panel wearing a pair reads as made; the hero
+   sheet wears seven, which is fourteen cyan corners down one screen, and a
+   decoration repeated that often is texture rather than character. They were
+   also pinned 5px into the panel whatever its size, so on a two-column stat
+   grid the bottom-right one landed on the last value. The ribbon already
+   does the work the comment above credits them with. */
 
 /* A ribbon, not a heading: the title sits on a band that overhangs the panel
    edge, with a lighter inner rule and a fold at each end. */

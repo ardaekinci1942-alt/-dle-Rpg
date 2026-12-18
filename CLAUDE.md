@@ -238,6 +238,42 @@ clear it" with the same armour curve and attack interval the live fight uses, so
 the card can promise an outcome and be telling the truth, and a daily cannot be
 re-rolled until the dice agree. A key is only spent on a clear.
 
+**A control that cannot act is not drawn.** This is most of what made the
+interface feel like work. An empty bag opened on ten sort and rarity chips
+and three bulk-sell buttons above the words "your bag is empty" - a wall of
+switches for nothing. The smithy gave every upgrade a "buy max" under its
+price carrying the *same* disabled condition as "buy one", so it was enabled
+exactly when it did the same thing, and six greyed duplicates doubled the
+height of every row. A new save showed currency pills reading zero that
+linked to screens it had not unlocked. The talent list showed eight cards
+the player could not take. None of these are information: a switch that
+cannot move says only that the game has switches. So the rarity chips offer
+the rarities the bag holds, sorting appears when there are two things to
+sort, bulk-sell appears when the bulk exists, "buy max" appears when it
+would buy more than one, a currency appears when it is not zero, and a hint
+appears to somebody who has not done the thing yet - "tap to inspect" lived
+in the busiest ribbon in the game for the life of the save, and an
+instruction becomes decoration the second reading it changes nothing.
+
+**What does not fit is dropped, not wrapped.** The top bar carried a
+settings button, a level badge, the player's name, an XP pill and five
+currency pills, which do not fit across 390 pixels - so it wrapped to two
+rows and became 210px of dark slab on every screen, a quarter of a phone,
+permanently, framing a game whose whole appeal is a bright outdoor scene.
+Wrapping accepted the premise. The bar is one row now because the things
+that were not earning their width are gone: the name (the player chose it,
+and nothing up there is read by name), the plus badges (the chip is already
+the button), zero currencies, and the XP pill, which is a hairline along the
+bar's own bottom edge instead. 210px to 55px, on every screen.
+
+**One device, not two.** A ribbon across a panel's top edge is what makes it
+read as made rather than as a div with a heading. A pair of cyan brackets
+picking out its corners does the same job - which is why having both was
+worth nothing: the hero sheet wore seven ribbons and fourteen brackets, and
+a flourish repeated that often is texture, not character. The brackets were
+also pinned five pixels into the panel whatever its size, so on a two-column
+stat grid one of them landed on the last value.
+
 **Two flicks is the budget, and the home screen is not the only screen.**
 The one check on layout measured the home column and passed, while the hero
 sheet was two and a half phone screens: twenty-seven stats laid out one per

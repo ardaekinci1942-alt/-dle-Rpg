@@ -13,7 +13,7 @@ import type { Game } from '../game/game';
 import type { OfflineReport } from '../game/offline';
 import { OFFLINE_CAP_MS } from '../game/offline';
 import { type TranslationKey, t, tKey } from '../i18n';
-import { bar, h, pixelImg, replace } from './dom';
+import { h, pixelImg, replace } from './dom';
 import { iconUrl, itemRow, openModal } from './components';
 import { claimableCount } from '../game/quests';
 import { INVENTORY_CAP } from '../game/state';
@@ -61,11 +61,12 @@ export class App {
   private topbar: HTMLElement;
   /** Live nodes in the top bar, written in place rather than rebuilt. */
   private topValues: Record<string, HTMLElement> = {};
-  private topName!: HTMLElement;
   private topLevel!: HTMLElement;
   private topXp!: HTMLElement;
   private topDust!: HTMLElement;
   private topEssence!: HTMLElement;
+  private topGems!: HTMLElement;
+  private topEggs!: HTMLElement;
   private tabbar: HTMLElement;
   private dev: DevPanel;
 
@@ -217,7 +218,7 @@ export class App {
     const chip = (kind: string, icon: string, title: string, go: () => void) => {
       const value = h('span', { class: 'amount' });
       const el = h('button', { class: `currency ${kind}`, type: 'button', title, onclick: go },
-        pixelImg(iconUrl(icon), ''), value, h('span', { class: 'plus' }, '+'));
+        pixelImg(iconUrl(icon), ''), value);
       this.topValues[kind] = value;
       return el;
     };
@@ -228,9 +229,8 @@ export class App {
       return el;
     };
 
-    this.topName = h('div', { class: 'hero-name' });
     this.topLevel = h('div', { class: 'hero-level' });
-    this.topXp = h('div', { class: 'hero-xp' });
+    this.topXp = h('div', { class: 'top-xp' });
     this.topDust = plain('dust', 'mace', tKey('mat.dust'));
     this.topEssence = plain('essence', 'shard', tKey('mat.essence'));
 
@@ -239,19 +239,21 @@ export class App {
         class: 'top-settings', type: 'button', 'aria-label': t('nav.settings'),
         onclick: () => this.select('settings'),
       }, pixelImg(iconUrl('scroll'), '')),
-      h('div', { class: 'hero-chip' },
-        this.topLevel,
-        h('div', { class: 'hero-meta' }, this.topName, this.topXp),
-      ),
+      this.topLevel,
       h('div', { class: 'spacer' }),
       h('div', { class: 'wallet' },
-        chip('gems', 'ring', tKey('mat.gems'), () => this.goto('dungeons')),
-        chip('eggs', 'lootbox', tKey('mat.eggs'), () => this.goto('pets')),
+        this.topGems = chip('gems', 'ring', tKey('mat.gems'), () => this.goto('dungeons')),
+        this.topEggs = chip('eggs', 'lootbox', tKey('mat.eggs'), () => this.goto('pets')),
         this.topDust,
         this.topEssence,
         chip('gold', 'gold', tKey('town.shop'), () => this.goto('shop')),
         this.dev.launcher,
       ),
+      // Progress, not a widget: the level badge says where the player is and
+      // a hairline along the bar's own edge says how far through. As a 96px
+      // pill with a label it pushed the wallet onto a second row, and two
+      // rows of dark chrome is a quarter of a phone on every screen.
+      this.topXp,
     );
     this.renderTop();
   }
@@ -266,16 +268,22 @@ export class App {
     };
 
     set(this.topLevel, String(hero.level));
-    set(this.topName, hero.name);
-    replace(this.topXp, bar(Number.isFinite(need) ? hero.xp / need : 1, 'xp'));
+    const frac = Number.isFinite(need) ? Math.max(0, Math.min(1, hero.xp / need)) : 1;
+    this.topXp.style.width = `${(frac * 100).toFixed(2)}%`;
     set(this.topValues.gems, fmt(state.gems, 0));
     set(this.topValues.eggs, fmt(state.eggs, 0));
     set(this.topValues.gold, fmt(state.gold, 0));
     set(this.topValues.dust, fmt(state.materials.dust, 0));
     set(this.topValues.essence, fmt(state.materials.essence, 0));
-    // The two crafting materials only appear once the player has any.
+    // A currency chip costs no space until it has something to report. The
+    // materials already worked this way; gems and eggs did not, so a new save
+    // carried two pills reading zero that linked to screens it could not use
+    // yet. Gold always shows - it is the shortcut to the shop, and it moves
+    // from the first kill.
     this.topDust.style.display = state.materials.dust > 0 ? '' : 'none';
     this.topEssence.style.display = state.materials.essence > 0 ? '' : 'none';
+    this.topGems.style.display = state.gems > 0 ? '' : 'none';
+    this.topEggs.style.display = state.eggs > 0 ? '' : 'none';
   }
 
 }

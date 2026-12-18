@@ -172,6 +172,14 @@ export class TownScreen {
             const meta = STAT_META[def.stat];
             const current = def.perLevel * level;
 
+            // "Buy max" carried the same disabled condition as "buy one", so it
+            // was enabled exactly when it did the same thing - a duplicate
+            // control, stacked under the price, doubling the height of every
+            // row. Six of them greyed out is what the smithy opened on. It
+            // appears once it would actually buy more than one.
+            const bulk = !maxed && level + 1 < def.maxLevel
+              && cost + upgradeCost(def, level + 1) <= state.gold;
+
             return h('div', { class: 'item-row' },
               h('div', { class: `item-cell cell ${level > 0 ? 'rarity-rare' : ''}` },
                 pixelImg(iconUrl(def.icon), '')),
@@ -187,11 +195,12 @@ export class TownScreen {
                   disabled: maxed || state.gold < cost,
                   onclick: () => this.buyForge(def.id, 1),
                 }, maxed ? '★' : fmt(cost, 0)),
-                h('button', {
-                  class: 'btn small ghost',
-                  disabled: maxed || state.gold < cost,
-                  onclick: () => this.buyForge(def.id, 'max'),
-                }, tKey('forge.max')),
+                bulk
+                  ? h('button', {
+                      class: 'btn small ghost',
+                      onclick: () => this.buyForge(def.id, 'max'),
+                    }, tKey('forge.max'))
+                  : null,
               ),
             );
           }),

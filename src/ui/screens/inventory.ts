@@ -77,47 +77,75 @@ export class InventoryScreen {
       return itemScore(b) - itemScore(a);
     });
 
+    // A control that cannot do anything is not drawn. An empty bag used to
+    // open on ten chips and three sell buttons above the words "your bag is
+    // empty" - a wall of switches for nothing, which is most of what made
+    // this screen feel like work. The chips now offer only the rarities the
+    // bag actually holds, sorting appears once there is something to sort,
+    // and selling appears once there is something to sell.
+    const held = new Set(state.inventory.map((it) => it.rarity));
+    const sellable = (['common', 'uncommon', 'rare'] as Rarity[]).filter((r) => held.has(r));
+    if (this.filter && !held.has(this.filter)) this.filter = null;
+
+    const sortRow = state.inventory.length > 1
+          ? h('div', { class: 'chips', style: 'margin-bottom:8px' },
+              ...(['power', 'rarity', 'slot'] as SortMode[]).map((mode) =>
+                h('button', {
+                  class: `chip ${this.sort === mode ? 'active' : ''}`,
+                  onclick: () => { this.sort = mode; this.update(); },
+                }, t(`bag.sort${mode[0].toUpperCase()}${mode.slice(1)}` as 'bag.sortPower'))),
+            )
+          : null;
+    const filterRow = held.size > 1
+          ? h('div', { class: 'chips' },
+              h('button', {
+                class: `chip ${this.filter === null ? 'active' : ''}`,
+                onclick: () => { this.filter = null; this.update(); },
+              }, t('bag.filterAll')),
+              ...RARITIES.filter((rarity) => held.has(rarity)).map((rarity) =>
+                h('button', {
+                  class: `chip ${this.filter === rarity ? 'active' : ''} text-${rarity}`,
+                  onclick: () => { this.filter = rarity; this.update(); },
+                }, tKey(`rarity.${rarity}`))),
+            )
+          : null;
+    const count = t('bag.count', { count: state.inventory.length, cap: INVENTORY_CAP });
+
     replace(this.body,
-      h('div', { class: 'panel tight' },
-        h('div', { class: 'panel-title' },
-          h('span', {}, t('bag.title')),
-          h('span', { class: 'num' }, t('bag.count', { count: state.inventory.length, cap: INVENTORY_CAP })),
-        ),
-        h('div', { class: 'chips', style: 'margin-bottom:8px' },
-          ...(['power', 'rarity', 'slot'] as SortMode[]).map((mode) =>
-            h('button', {
-              class: `chip ${this.sort === mode ? 'active' : ''}`,
-              onclick: () => { this.sort = mode; this.update(); },
-            }, t(`bag.sort${mode[0].toUpperCase()}${mode.slice(1)}` as 'bag.sortPower'))),
-        ),
-        h('div', { class: 'chips' },
-          h('button', {
-            class: `chip ${this.filter === null ? 'active' : ''}`,
-            onclick: () => { this.filter = null; this.update(); },
-          }, t('bag.filterAll')),
-          ...RARITIES.map((rarity) =>
-            h('button', {
-              class: `chip ${this.filter === rarity ? 'active' : ''} text-${rarity}`,
-              onclick: () => { this.filter = rarity; this.update(); },
-            }, tKey(`rarity.${rarity}`))),
-        ),
-      ),
+      // With nothing to sort or filter the header panel is a ribbon over an
+      // empty white strip, which looks like something failed to load. The
+      // count still earns its place against a 120 cap, so it drops to a plain
+      // line until there are chips to hang under it.
+      sortRow || filterRow
+        ? h('div', { class: 'panel tight' },
+            h('div', { class: 'panel-title' },
+              h('span', {}, t('bag.title')),
+              h('span', { class: 'num' }, count),
+            ),
+            sortRow,
+            filterRow,
+          )
+        : state.inventory.length
+          ? h('div', { class: 'tiny dim center' }, `${t('bag.title')} · ${count}`)
+          : null,
 
       items.length
         ? h('div', { class: 'item-list' },
             ...items.map((item) => this.row(item)))
         : h('div', { class: 'panel center dim' }, t('bag.empty')),
 
-      h('div', { class: 'panel' },
-        h('div', { class: 'panel-title' }, t('bag.sell')),
-        h('div', { class: 'btn-row stretch' },
-          ...(['common', 'uncommon', 'rare'] as Rarity[]).map((rarity) =>
-            h('button', {
-              class: 'btn small',
-              onclick: () => this.bulkSell(rarity),
-            }, t('bag.sellAll', { rarity: tKey(`rarity.${rarity}`) }))),
-        ),
-      ),
+      sellable.length
+        ? h('div', { class: 'panel' },
+            h('div', { class: 'panel-title' }, t('bag.sell')),
+            h('div', { class: 'btn-row stretch' },
+              ...sellable.map((rarity) =>
+                h('button', {
+                  class: 'btn small',
+                  onclick: () => this.bulkSell(rarity),
+                }, t('bag.sellAll', { rarity: tKey(`rarity.${rarity}`) }))),
+            ),
+          )
+        : null,
     );
   }
 
